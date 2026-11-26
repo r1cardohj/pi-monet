@@ -12,7 +12,15 @@ interface Feedback {
 	ts: number;
 }
 
-function format(items: Feedback[]): string {
+interface CanvasError {
+	path: string;
+	message: string;
+	stack: string;
+	count: number;
+	ts: number;
+}
+
+function formatFeedback(items: Feedback[]): string {
 	return items
 		.map((f) =>
 			[
@@ -28,12 +36,29 @@ function format(items: Feedback[]): string {
 		.join("\n\n");
 }
 
+function formatErrors(items: CanvasError[]): string {
+	return (
+		"⚠️ Canvas runtime errors:\n\n" +
+		items
+			.map(
+				(e) =>
+					`${e.path}: ${e.message}${e.count > 1 ? ` (×${e.count})` : ""}${e.stack ? `\n${e.stack}` : ""}`,
+			)
+			.join("\n\n")
+	);
+}
+
 export default function (pi: ExtensionAPI) {
 	let controller: AbortController | null = null;
 	let daemon: { port: number; token: string } | null = null;
 	let jobActive = false;
+	let agentBusy = false;
 	let textBuf = "";
 	let textTimer: ReturnType<typeof setTimeout> | null = null;
+	let pendingErrors: CanvasError[] = [];
+	let errorPushTimer: ReturnType<typeof setTimeout> | null = null;
+
+	const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 	function post(event: Record<string, unknown>) {
 		if (!daemon) return;
@@ -51,6 +76,34 @@ export default function (pi: ExtensionAPI) {
 		}
 		if (textBuf) post({ kind: "text", tail: textBuf.slice(-400) });
 	}
+
+	function pushErrors() {
+		if (!pendingErrors.length) return;
+		const items = pendingErrors;
+		pendingErrors = [];
+		pi.sendMessage(
+			{
+				customType: "canvas-errors",
+				content:
+					formatErrors(items) +
+					"\n\nFix the artifact(s) under .pi/canvas/ and save; the page hot-reloads automatically.",
+				display: true,
+			},
+			{ triggerTurn: true, deliverAs: "followUp" },
+		);
+	}
+
+	function scheduleErrorPush() {
+		if (errorPushTimer) clearTimeout(errorPushTimer);
+		errorPushTimer = setTimeout(() => {
+			errorPushTimer = null;
+			if (!agentBusy) pushErrors();
+		}, 1500);
+	}
+
+	pi.on("agent_start", async () => {
+		agentBusy = true;
+	});
 
 	pi.on("tool_execution_start", async (event) => {
 		if (!jobActive) return;
@@ -91,10 +144,17 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.on("agent_settled", async (event) => {
-		if (!jobActive) return;
-		jobActive = false;
-		flushText();
-		post({ kind: "job_end", aborted: !!event.aborted });
+		agentBusy = false;
+		if (jobActive) {
+			jobActive = false;
+			flushText();
+			post({ kind: "job_end", aborted: !!event.aborted });
+		}
+		if (errorPushTimer) {
+			clearTimeout(errorPushTimer);
+			errorPushTimer = null;
+		}
+		pushErrors();
 	});
 
 	pi.on("session_start", async (_event, ctx) => {
@@ -113,7 +173,7 @@ export default function (pi: ExtensionAPI) {
 				} catch {}
 				if (!state) {
 					daemon = null;
-					await new Promise((r) => setTimeout(r, 2000));
+					await sleep(2000);
 					continue;
 				}
 				daemon = state;
@@ -133,8 +193,8 @@ export default function (pi: ExtensionAPI) {
 							{
 								customType: "canvas-feedback",
 								content:
-									format(data.feedback) +
-									"\n\nApply the comments above to the matching files under .pi/canvas/ (locate elements by selector / code snippet), then verify with canvas errors.",
+									formatFeedback(data.feedback) +
+									"\n\nApply the comments above to the matching files under .pi/canvas/ (locate elements by selector / code snippet).",
 								display: true,
 							},
 							{ triggerTurn: true, deliverAs: "followUp" },
@@ -142,7 +202,30 @@ export default function (pi: ExtensionAPI) {
 					}
 				} catch {
 					if (signal.aborted) break;
-					await new Promise((r) => setTimeout(r, 2000));
+					await sleep(2000);
+				}
+			}
+		})();
+
+		(async () => {
+			while (!signal.aborted) {
+				if (!daemon) {
+					await sleep(2000);
+					continue;
+				}
+				try {
+					const res = await fetch(`http://127.0.0.1:${daemon.port}/api/errors?wait=25000`, {
+						headers: { "x-canvas-token": daemon.token },
+						signal,
+					});
+					const data = (await res.json()) as { errors?: CanvasError[] };
+					if (data.errors?.length) {
+						pendingErrors.push(...data.errors);
+						if (!agentBusy) scheduleErrorPush();
+					}
+				} catch {
+					if (signal.aborted) break;
+					await sleep(2000);
 				}
 			}
 		})();
