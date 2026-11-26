@@ -16,11 +16,11 @@ function format(items: Feedback[]): string {
 	return items
 		.map((f) =>
 			[
-				`📝 Canvas 评论（${f.path}）`,
-				`元素: ${f.selector}`,
-				f.text ? `文本: "${f.text}"` : "",
-				f.html ? `代码: ${f.html}` : "",
-				`评论: ${f.comment}`,
+				`📝 Canvas comment (${f.path})`,
+				`Element: ${f.selector}`,
+				f.text ? `Text: "${f.text}"` : "",
+				f.html ? `Code: ${f.html}` : "",
+				`Comment: ${f.comment}`,
 			]
 				.filter(Boolean)
 				.join("\n"),
@@ -61,7 +61,7 @@ export default function (pi: ExtensionAPI) {
 								customType: "canvas-feedback",
 								content:
 									format(data.feedback) +
-									"\n\n请根据以上评论修改 .pi/canvas/ 下对应文件，用元素的 selector/代码片段定位，改完跑 canvas errors 检查。",
+									"\n\nApply the comments above to the matching files under .pi/canvas/ (locate elements by selector / code snippet), then verify with canvas errors.",
 								display: true,
 							},
 							{ triggerTurn: true, deliverAs: "followUp" },

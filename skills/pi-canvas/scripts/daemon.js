@@ -78,7 +78,7 @@ const PICKER_SNIPPET = `<script>
   const pop = document.createElement("div");
   pop.style.cssText = "position:fixed;z-index:2147483647;display:none;background:#1e2128;border:1px solid #363b45;border-radius:10px;padding:10px;width:260px;box-shadow:0 6px 24px rgba(0,0,0,.4);font:13px/1.4 system-ui,sans-serif;";
   const ta = document.createElement("textarea");
-  ta.placeholder = "写评论，交给 agent 修改…";
+  ta.placeholder = "Write a comment… (Enter to send)";
   ta.style.cssText = "width:100%;height:64px;resize:vertical;background:#262a33;color:#d7dae0;border:1px solid #363b45;border-radius:6px;padding:6px;font:inherit;";
   const row = document.createElement("div");
   row.style.cssText = "display:flex;gap:8px;margin-top:8px;justify-content:flex-end;";
@@ -88,8 +88,8 @@ const PICKER_SNIPPET = `<script>
     b.style.cssText = "border:none;border-radius:6px;padding:5px 12px;font:inherit;cursor:pointer;color:#fff;background:" + bg + ";";
     return b;
   };
-  const sendBtn = mkBtn("发送给 agent", "#e07b39");
-  const cancelBtn = mkBtn("取消", "#363b45");
+  const sendBtn = mkBtn("Send to agent", "#e07b39");
+  const cancelBtn = mkBtn("Cancel", "#363b45");
   row.append(cancelBtn, sendBtn);
   pop.append(ta, row);
   document.documentElement.appendChild(pop);
@@ -119,7 +119,10 @@ const PICKER_SNIPPET = `<script>
   }
 
   document.addEventListener("mousemove", (e) => {
-    if (!pickerOn || pop.style.display !== "none" || e.target.nodeType !== 1) return;
+    if ((!pickerOn && !e.altKey) || pop.style.display !== "none" || e.target.nodeType !== 1) {
+      overlay.style.display = "none";
+      return;
+    }
     const r = e.target.getBoundingClientRect();
     overlay.style.display = "block";
     overlay.style.left = r.left + "px";
@@ -128,8 +131,12 @@ const PICKER_SNIPPET = `<script>
     overlay.style.height = r.height + "px";
   }, true);
 
+  addEventListener("keyup", (e) => {
+    if (e.key === "Alt" && !pickerOn) overlay.style.display = "none";
+  });
+
   document.addEventListener("click", (e) => {
-    if (!pickerOn || e.target.nodeType !== 1 || pop.contains(e.target)) return;
+    if ((!pickerOn && !e.altKey) || e.target.nodeType !== 1 || pop.contains(e.target)) return;
     e.preventDefault();
     e.stopPropagation();
     const el = e.target;
@@ -152,11 +159,18 @@ const PICKER_SNIPPET = `<script>
   }, true);
 
   cancelBtn.addEventListener("click", () => { pop.style.display = "none"; });
-  sendBtn.addEventListener("click", () => {
+  function submitComment() {
     const comment = ta.value.trim();
     if (!comment || !current) return;
     parent.postMessage({ type: "annotation", payload: { ...current, comment } }, "*");
     pop.style.display = "none";
+  }
+  sendBtn.addEventListener("click", submitComment);
+  ta.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      submitComment();
+    }
   });
 
   addEventListener("message", (e) => {

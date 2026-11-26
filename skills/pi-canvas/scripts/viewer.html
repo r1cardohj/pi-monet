@@ -38,7 +38,7 @@
   <span class="brand">pi-canvas</span>
   <select id="files" hidden></select>
   <button id="reload" hidden>Reload</button>
-  <button id="pick" hidden>🎯 评论</button>
+  <button id="pick" hidden title="Picker mode; or Alt+click any element to annotate">🎯 Annotate</button>
   <span id="dir"></span>
 </header>
 <main>
@@ -124,8 +124,8 @@
         headers: { "content-type": "application/json", "x-canvas-token": token },
         body: JSON.stringify(msg.payload),
       })
-        .then(() => showToast("评论已发送给 agent ✨"))
-        .catch(() => showToast("发送失败"));
+        .then(() => showToast("Comment sent to agent ✨"))
+        .catch(() => showToast("Send failed"));
     }
   });
 

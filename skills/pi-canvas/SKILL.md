@@ -40,7 +40,7 @@ All commands below are `node <skill-dir>/scripts/cli.js ...` (resolve `<skill-di
 
 ## User annotations (element picker)
 
-The user can click **🎯 评论** in the viewer toolbar, click any page element, and write a comment.
+The user can annotate elements two ways: **Alt+click** an element directly (Alt+hover highlights), or click **🎯 Annotate** in the viewer toolbar to enter picker mode and click elements. A comment popover opens; **Enter** sends (Shift+Enter for newline), Esc cancels.
 
 - In pi, annotations arrive automatically as `canvas-feedback` messages and trigger a turn: locate the element in the artifact file via the selector / code snippet, apply the change with `edit`, then run `errors --wait 3000`.
 - Without the pi bridge, drain them manually: `cli.js feedback --wait 5000`.
