@@ -41,6 +41,7 @@ All commands below are `node <skill-dir>/scripts/cli.js ...` (resolve `<skill-di
 The user can annotate elements two ways: **Alt+click** an element directly (Alt+hover highlights), or click **🎯 Annotate** in the viewer toolbar to enter picker mode and click elements. A comment popover opens; **Enter** sends (Shift+Enter for newline), Esc cancels.
 
 - In pi, annotations arrive automatically as `canvas-feedback` messages and trigger a turn: locate the element in the artifact file via the selector / code snippet and apply the change with `edit`. Runtime errors, if any, follow automatically.
+- The picker shows the captured element and lets the user walk to a parent/child, so the selector is intentional. Apply visual changes (color / size / spacing) to the captured element itself; if a container is captured, style the container — do not guess a child element.
 - Without the pi bridge, drain them manually: `cli.js feedback --wait 5000`.
 
 ## Design → implement workflow
