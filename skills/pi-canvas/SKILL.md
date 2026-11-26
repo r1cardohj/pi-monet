@@ -1,6 +1,6 @@
 ---
 name: pi-canvas
-description: Open a browser as a live canvas for HTML artifacts. Use when the user asks for a canvas, artifact preview, interactive demo, visualization, prototype, or small web app they can see and interact with while you build it.
+description: Open a browser as a live canvas for HTML artifacts. Use when the user asks for a canvas, artifact preview, interactive demo, visualization, prototype, or small web app they can see and interact with while you build it, or wants to design a UI / mockup in the canvas before implementing it in their project.
 ---
 
 # Pi Canvas
@@ -42,6 +42,19 @@ The user can annotate elements two ways: **Alt+click** an element directly (Alt+
 
 - In pi, annotations arrive automatically as `canvas-feedback` messages and trigger a turn: locate the element in the artifact file via the selector / code snippet and apply the change with `edit`. Runtime errors, if any, follow automatically.
 - Without the pi bridge, drain them manually: `cli.js feedback --wait 5000`.
+
+## Design → implement workflow
+
+The canvas doubles as an interactive design prototype: design the UI visually first, then implement it in the user's real project.
+
+1. Build the UI as a canvas artifact and iterate with the user (comments, screenshots) until the design is right. Buildless and fast — ideal for design exploration.
+2. When the user asks to implement it ("按这个实现" / "implement this"), treat the canvas artifact as the design spec:
+   - `read` the artifact source for structure, styles, and behavior
+   - `screenshot` it for the visual reference
+   - reimplement it in the user's project using their framework (Vue/React/etc.) and design system
+3. This is translation, not sync: reinterpret the design into the target stack rather than copying inline styles / vanilla JS verbatim. Production code goes in the user's repo; the canvas artifact stays session-private.
+
+`/design <request>` activates this skill for a design task.
 
 ## Rules
 

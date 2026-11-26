@@ -9,7 +9,8 @@
       "./skills"
     ],
     "extensions": [
-      "./extensions/canvas-bridge.ts"
+      "./extensions/canvas-bridge.ts",
+      "./extensions/design-command.ts"
     ]
   },
   "dependencies": {
