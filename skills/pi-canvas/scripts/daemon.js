@@ -20,6 +20,7 @@ let active = null;
 let lastActivity = Date.now();
 let shuttingDown = false;
 const clients = new Set();
+const knownFiles = new Set();
 const errorBuffer = new Map();
 const debounceTimers = new Map();
 
@@ -82,6 +83,8 @@ async function listFiles() {
 		files.push({ path: e.name, mtime: st.mtimeMs });
 	}
 	files.sort((a, b) => b.mtime - a.mtime);
+	knownFiles.clear();
+	for (const f of files) knownFiles.add(f.path);
 	return files;
 }
 
@@ -279,8 +282,10 @@ const watcher = fs.watch(dir, (_event, filename) => {
 		setTimeout(async () => {
 			debounceTimers.delete(filename);
 			touch();
+			const isNew = !knownFiles.has(filename);
 			if (fs.existsSync(path.join(dir, filename))) {
 				broadcast({ type: "reload", path: filename });
+				if (isNew) active = filename;
 			}
 			await syncState();
 		}, 80),
