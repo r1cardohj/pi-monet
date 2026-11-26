@@ -216,7 +216,15 @@ async function errors() {
 	out(s);
 }
 
-const commands = { start, stop, status, list, open, errors };
+async function feedback() {
+	const state = await requireRunning();
+	const wait = Number.isFinite(args.wait) ? args.wait : 0;
+	const suffix = wait > 0 ? `?wait=${wait}` : "";
+	const s = await api(state, `/api/feedback${suffix}`, { timeout: wait + 5000 });
+	out(s);
+}
+
+const commands = { start, stop, status, list, open, errors, feedback };
 if (!cmd || !commands[cmd]) {
 	fail(`usage: cli.js <${Object.keys(commands).join("|")}> [--dir DIR] [--no-open] [--wait MS] [--path FILE]`);
 }

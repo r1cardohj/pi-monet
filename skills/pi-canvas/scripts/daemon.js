@@ -14,6 +14,7 @@ if (!dir) {
 const STATE_FILE = path.join(dir, ".canvas.json");
 const IDLE_MS = 30 * 60 * 1000;
 const MAX_ERRORS_PER_FILE = 200;
+const MAX_FEEDBACK = 100;
 const token = randomBytes(16).toString("hex");
 
 let active = null;
@@ -22,6 +23,7 @@ let shuttingDown = false;
 const clients = new Set();
 const knownFiles = new Set();
 const errorBuffer = new Map();
+const feedbackBuffer = [];
 const debounceTimers = new Map();
 
 const MIME = {
@@ -63,6 +65,103 @@ const ERROR_SNIPPET = `<script>
     }).join(" "), "");
     origError.apply(console, args);
   };
+})();
+</script>`;
+
+const PICKER_SNIPPET = `<script>
+(() => {
+  let pickerOn = false;
+  let current = null;
+  const overlay = document.createElement("div");
+  overlay.style.cssText = "position:fixed;pointer-events:none;z-index:2147483646;border:2px solid #7aa2ff;background:rgba(122,162,255,.12);display:none;";
+  document.documentElement.appendChild(overlay);
+  const pop = document.createElement("div");
+  pop.style.cssText = "position:fixed;z-index:2147483647;display:none;background:#1e2128;border:1px solid #363b45;border-radius:10px;padding:10px;width:260px;box-shadow:0 6px 24px rgba(0,0,0,.4);font:13px/1.4 system-ui,sans-serif;";
+  const ta = document.createElement("textarea");
+  ta.placeholder = "写评论，交给 agent 修改…";
+  ta.style.cssText = "width:100%;height:64px;resize:vertical;background:#262a33;color:#d7dae0;border:1px solid #363b45;border-radius:6px;padding:6px;font:inherit;";
+  const row = document.createElement("div");
+  row.style.cssText = "display:flex;gap:8px;margin-top:8px;justify-content:flex-end;";
+  const mkBtn = (text, bg) => {
+    const b = document.createElement("button");
+    b.textContent = text;
+    b.style.cssText = "border:none;border-radius:6px;padding:5px 12px;font:inherit;cursor:pointer;color:#fff;background:" + bg + ";";
+    return b;
+  };
+  const sendBtn = mkBtn("发送给 agent", "#e07b39");
+  const cancelBtn = mkBtn("取消", "#363b45");
+  row.append(cancelBtn, sendBtn);
+  pop.append(ta, row);
+  document.documentElement.appendChild(pop);
+
+  function selectorFor(el) {
+    if (el.id) return "#" + CSS.escape(el.id);
+    const parts = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      let part = el.tagName.toLowerCase();
+      if (el.classList.length) part += "." + [...el.classList].slice(0, 2).map((c) => CSS.escape(c)).join(".");
+      const parent = el.parentElement;
+      if (parent) {
+        const same = [...parent.children].filter((c) => c.tagName === el.tagName);
+        if (same.length > 1) part += ":nth-of-type(" + (same.indexOf(el) + 1) + ")";
+      }
+      parts.unshift(part);
+      el = parent;
+    }
+    return "body > " + parts.join(" > ");
+  }
+
+  function setPicker(on) {
+    pickerOn = on;
+    overlay.style.display = "none";
+    pop.style.display = "none";
+    document.body.style.cursor = on ? "crosshair" : "";
+  }
+
+  document.addEventListener("mousemove", (e) => {
+    if (!pickerOn || pop.style.display !== "none" || e.target.nodeType !== 1) return;
+    const r = e.target.getBoundingClientRect();
+    overlay.style.display = "block";
+    overlay.style.left = r.left + "px";
+    overlay.style.top = r.top + "px";
+    overlay.style.width = r.width + "px";
+    overlay.style.height = r.height + "px";
+  }, true);
+
+  document.addEventListener("click", (e) => {
+    if (!pickerOn || e.target.nodeType !== 1 || pop.contains(e.target)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const el = e.target;
+    current = {
+      path: new URLSearchParams(location.search).get("path") || "",
+      selector: selectorFor(el),
+      tag: el.tagName.toLowerCase(),
+      text: (el.textContent || "").trim().replace(/\\s+/g, " ").slice(0, 120),
+      html: el.outerHTML.slice(0, 600),
+    };
+    pop.style.display = "block";
+    pop.style.left = Math.min(e.clientX, innerWidth - 280) + "px";
+    pop.style.top = Math.min(e.clientY + 8, innerHeight - 140) + "px";
+    ta.value = "";
+    ta.focus();
+  }, true);
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") setPicker(false);
+  }, true);
+
+  cancelBtn.addEventListener("click", () => { pop.style.display = "none"; });
+  sendBtn.addEventListener("click", () => {
+    const comment = ta.value.trim();
+    if (!comment || !current) return;
+    parent.postMessage({ type: "annotation", payload: { ...current, comment } }, "*");
+    pop.style.display = "none";
+  });
+
+  addEventListener("message", (e) => {
+    if (e.data && e.data.type === "picker") setPicker(!!e.data.on);
+  });
 })();
 </script>`;
 
@@ -215,8 +314,8 @@ const server = createServer(async (req, res) => {
 			if (ext === ".html" || ext === ".htm") {
 				const text = data.toString("utf8");
 				body = /<head[^>]*>/i.test(text)
-					? text.replace(/<head[^>]*>/i, (m) => m + ERROR_SNIPPET)
-					: ERROR_SNIPPET + text;
+					? text.replace(/<head[^>]*>/i, (m) => m + ERROR_SNIPPET + PICKER_SNIPPET)
+					: ERROR_SNIPPET + PICKER_SNIPPET + text;
 			}
 			return send(200, body, {
 				"content-type": MIME[ext] ?? "application/octet-stream",
@@ -242,6 +341,35 @@ const server = createServer(async (req, res) => {
 				errors = collectErrors(filterPath);
 			}
 			return json(200, { errors });
+		}
+
+		if (url.pathname === "/api/feedback" && req.method === "POST") {
+			const body = JSON.parse(await readBody(req));
+			if (typeof body.comment !== "string" || !body.comment.trim()) {
+				return json(400, { error: "comment required" });
+			}
+			feedbackBuffer.push({
+				path: String(body.path ?? "").slice(0, 300),
+				selector: String(body.selector ?? "").slice(0, 500),
+				tag: String(body.tag ?? "").slice(0, 40),
+				text: String(body.text ?? "").slice(0, 200),
+				html: String(body.html ?? "").slice(0, 800),
+				comment: body.comment.trim().slice(0, 4000),
+				ts: Date.now(),
+			});
+			if (feedbackBuffer.length > MAX_FEEDBACK) feedbackBuffer.shift();
+			return json(200, { ok: true });
+		}
+
+		if (url.pathname === "/api/feedback" && req.method === "GET") {
+			const wait = Math.min(Number(url.searchParams.get("wait")) || 0, 30000);
+			const deadline = Date.now() + wait;
+			let feedback = feedbackBuffer.splice(0);
+			while (!feedback.length && Date.now() < deadline) {
+				await sleep(100);
+				feedback = feedbackBuffer.splice(0);
+			}
+			return json(200, { feedback });
 		}
 
 		if (url.pathname === "/api/shutdown" && req.method === "POST") {

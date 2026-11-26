@@ -36,6 +36,14 @@ All commands below are `node <skill-dir>/scripts/cli.js ...` (resolve `<skill-di
 | `list` | Artifact files + active |
 | `open <file>` | Show a specific artifact |
 | `errors [--wait MS] [--path FILE]` | Drain captured console errors / uncaught exceptions; `--wait` blocks until new errors arrive or timeout |
+| `feedback [--wait MS]` | Drain user element annotations (in pi the bridge delivers them automatically) |
+
+## User annotations (element picker)
+
+The user can click **🎯 评论** in the viewer toolbar, click any page element, and write a comment.
+
+- In pi, annotations arrive automatically as `canvas-feedback` messages and trigger a turn: locate the element in the artifact file via the selector / code snippet, apply the change with `edit`, then run `errors --wait 3000`.
+- Without the pi bridge, drain them manually: `cli.js feedback --wait 5000`.
 
 ## Rules
 
