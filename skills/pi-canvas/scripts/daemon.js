@@ -108,7 +108,7 @@ const PICKER_SNIPPET = `<script>
   const cancelBtn = mkBtn("Cancel", false);
   row.append(cancelBtn, sendBtn);
   const head = document.createElement("div");
-  head.style.cssText = "display:flex;align-items:center;gap:8px;margin-bottom:8px;";
+  head.style.cssText = "display:flex;align-items:center;gap:8px;margin-bottom:8px;justify-content:space-between;";
   const target = document.createElement("div");
   target.style.cssText = "flex:none;font:600 13px/1.3 ui-monospace,monospace;color:#2563eb;background:rgba(37,99,235,.12);padding:3px 9px;border-radius:6px;";
   const upBtn = mkBtn("", false);
