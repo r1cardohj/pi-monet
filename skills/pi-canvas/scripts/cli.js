@@ -82,9 +82,31 @@ async function runningState() {
 	}
 }
 
+function isWsl() {
+	if (process.env.WSL_DISTRO_NAME || process.env.WSL_INTEROP) return true;
+	try {
+		return /microsoft/i.test(fs.readFileSync("/proc/version", "utf8"));
+	} catch {
+		return false;
+	}
+}
+
 function openBrowser(url) {
-	const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "cmd" : "xdg-open";
-	const argv = process.platform === "win32" ? ["/c", "start", "", url] : [url];
+	let cmd;
+	let argv;
+	if (isWsl()) {
+		cmd = "cmd.exe";
+		argv = ["/c", "start", "", url];
+	} else if (process.platform === "darwin") {
+		cmd = "open";
+		argv = [url];
+	} else if (process.platform === "win32") {
+		cmd = "cmd";
+		argv = ["/c", "start", "", url];
+	} else {
+		cmd = "xdg-open";
+		argv = [url];
+	}
 	try {
 		const child = spawn(cmd, argv, { detached: true, stdio: "ignore" });
 		child.on("error", () => {});
