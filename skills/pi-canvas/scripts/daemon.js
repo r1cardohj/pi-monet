@@ -190,6 +190,15 @@ const PICKER_SNIPPET = `<script>
   addEventListener("message", (e) => {
     if (e.data && e.data.type === "picker") setPicker(!!e.data.on);
   });
+
+  let lastPointerPost = 0;
+  document.addEventListener("mousemove", (e) => {
+    const now = Date.now();
+    if (now - lastPointerPost > 200) {
+      lastPointerPost = now;
+      parent.postMessage({ type: "pointer", y: e.clientY }, "*");
+    }
+  });
 })();
 </script>`;
 

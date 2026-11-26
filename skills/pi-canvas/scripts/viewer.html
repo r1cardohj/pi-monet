@@ -16,7 +16,20 @@
     -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8);
     border: 1px solid rgba(255,255,255,.65); border-radius: 16px;
     box-shadow: 0 8px 24px rgba(0,0,0,.10), 0 1px 3px rgba(0,0,0,.06), inset 0 1px 0 rgba(255,255,255,.9);
+    transition: transform .28s cubic-bezier(.16,1,.3,1);
   }
+  header.bar-hidden { transform: translateY(calc(-100% - 16px)); }
+  #hotzone { position: absolute; top: 0; left: 0; right: 0; height: 16px; z-index: 11; }
+  #pill {
+    position: absolute; top: 10px; left: 10px; z-index: 9;
+    display: flex; align-items: center; gap: 8px; padding: 6px 12px;
+    background: linear-gradient(180deg, rgba(255,255,255,.72), rgba(255,255,255,.55));
+    -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8);
+    border: 1px solid rgba(255,255,255,.65); border-radius: 999px; cursor: pointer;
+    box-shadow: 0 8px 24px rgba(0,0,0,.10), inset 0 1px 0 rgba(255,255,255,.9);
+  }
+  .dotmini { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; flex: none; }
+  .dotmini.on { background: #22c55e; }
   #dot { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; flex: none; }
   #dot.on { background: #22c55e; }
   .brand { font-weight: 600; color: #111827; letter-spacing: -.01em; white-space: nowrap; }
@@ -64,6 +77,7 @@
 </style>
 </head>
 <body>
+<button id="pill" hidden><span id="pillDot" class="dotmini"></span><span id="pillSpin" class="spin" hidden></span><span class="chev">▴</span></button>
 <header>
   <span id="dot"></span>
   <span class="brand">pi-canvas</span>
@@ -98,6 +112,12 @@
   const frame = document.getElementById("frame");
   const empty = document.getElementById("empty");
   const dirLabel = document.getElementById("dir");
+  const header = document.querySelector("header");
+  const pill = document.getElementById("pill");
+  const pillDot = document.getElementById("pillDot");
+  const pillSpin = document.getElementById("pillSpin");
+  let hideTimer = null;
+  let barHover = false;
   const pickBtn = document.getElementById("pick");
   const agentCard = document.getElementById("agentCard");
   const acStrip = document.getElementById("acStrip");
@@ -149,7 +169,34 @@
   function setPickerUI(on) {
     pickerOn = on;
     pickBtn.classList.toggle("active", on);
+    if (on) showBar();
+    else scheduleHide();
   }
+
+  function showBar() {
+    clearTimeout(hideTimer);
+    header.classList.remove("bar-hidden");
+    pill.hidden = true;
+  }
+
+  function hideBar() {
+    header.classList.add("bar-hidden");
+    pill.hidden = false;
+  }
+
+  function scheduleHide() {
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => {
+      if (!barHover && agentCard.hidden && !pickerOn) hideBar();
+    }, 1800);
+  }
+
+  pill.addEventListener("click", showBar);
+  document.addEventListener("mousemove", (e) => {
+    barHover = !!e.target.closest("header");
+    if (e.clientY < 20) showBar();
+    else if (!header.classList.contains("bar-hidden")) scheduleHide();
+  });
 
   function showToast(text) {
     toast.textContent = text;
@@ -170,6 +217,7 @@
     const working = status === "working";
     acSpin.hidden = !working;
     acSpinC.hidden = !working;
+    pillSpin.hidden = !working;
     acLabel.textContent = working ? "Agent working…" : aborted ? "Aborted ⚠️" : "Done ✅";
   }
 
@@ -205,8 +253,12 @@
     }
   }
 
-  document.getElementById("acClose").addEventListener("click", () => { agentCard.hidden = true; });
-  acStrip.addEventListener("click", () => { agentCard.hidden = !agentCard.hidden; });
+  document.getElementById("acClose").addEventListener("click", () => { agentCard.hidden = true; scheduleHide(); });
+  acStrip.addEventListener("click", () => {
+    agentCard.hidden = !agentCard.hidden;
+    if (agentCard.hidden) scheduleHide();
+    else showBar();
+  });
 
   pickBtn.addEventListener("click", () => {
     setPickerUI(!pickerOn);
@@ -216,6 +268,14 @@
   addEventListener("message", (e) => {
     if (e.source !== frame.contentWindow) return;
     const msg = e.data || {};
+    if (msg.type === "pointer") {
+      if (msg.y < 20) showBar();
+      else {
+        barHover = false;
+        scheduleHide();
+      }
+      return;
+    }
     if (msg.type === "annotation" && msg.payload) {
       fetch("/api/feedback", {
         method: "POST",
@@ -247,9 +307,10 @@
   let retryDelay = 500;
   function connect() {
     const ws = new WebSocket(`ws://${location.host}/ws?token=${encodeURIComponent(token)}`);
-    ws.onopen = () => { dot.classList.add("on"); retryDelay = 500; };
+    ws.onopen = () => { dot.classList.add("on"); pillDot.classList.add("on"); retryDelay = 500; };
     ws.onclose = () => {
       dot.classList.remove("on");
+      pillDot.classList.remove("on");
       setTimeout(connect, retryDelay);
       retryDelay = Math.min(retryDelay * 2, 5000);
     };
@@ -270,6 +331,8 @@
     };
   }
   connect();
+  showBar();
+  scheduleHide();
 })();
 </script>
 </body>
