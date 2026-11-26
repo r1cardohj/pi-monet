@@ -1,0 +1,15 @@
+{
+  "name": "pi-canvas",
+  "version": "0.1.0",
+  "description": "Browser canvas for pi: file-driven live HTML artifacts with runtime error feedback",
+  "type": "module",
+  "license": "MIT",
+  "pi": {
+    "skills": [
+      "./skills"
+    ]
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

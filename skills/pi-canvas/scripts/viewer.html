@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pi-canvas</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; background: #16181d; color: #d7dae0; font: 13px/1.4 system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #1e2128; border-bottom: 1px solid #2c3038; flex: none; }
+  #dot { width: 8px; height: 8px; border-radius: 50%; background: #e5534b; flex: none; }
+  #dot.on { background: #57ab5a; }
+  .brand { font-weight: 600; color: #9da3ad; }
+  select { background: #262a33; color: #d7dae0; border: 1px solid #363b45; border-radius: 6px; padding: 4px 8px; font: inherit; max-width: 40vw; }
+  button { background: #262a33; color: #d7dae0; border: 1px solid #363b45; border-radius: 6px; padding: 4px 10px; font: inherit; cursor: pointer; }
+  button:hover { background: #2f343e; }
+  #dir { margin-left: auto; color: #6b7280; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 35vw; }
+  main { flex: 1; position: relative; }
+  iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+  #empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #6b7280; text-align: center; padding: 20px; }
+  #empty code { background: #262a33; padding: 2px 6px; border-radius: 4px; color: #9da3ad; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <span id="dot"></span>
+  <span class="brand">pi-canvas</span>
+  <select id="files" hidden></select>
+  <button id="reload" hidden>Reload</button>
+  <span id="dir"></span>
+</header>
+<main>
+  <div id="empty">
+    <div>No artifacts yet.</div>
+    <div>Write a self-contained <code>.html</code> file to the canvas directory; it appears here automatically.</div>
+  </div>
+  <!-- allow-same-origin must stay omitted: artifact code is untrusted -->
+  <iframe id="frame" sandbox="allow-scripts allow-forms allow-modals" hidden></iframe>
+</main>
+<script>
+(() => {
+  const token = new URLSearchParams(location.search).get("token") || "";
+  const dot = document.getElementById("dot");
+  const select = document.getElementById("files");
+  const reloadBtn = document.getElementById("reload");
+  const frame = document.getElementById("frame");
+  const empty = document.getElementById("empty");
+  const dirLabel = document.getElementById("dir");
+  let active = null;
+  let files = [];
+
+  const fileUrl = (p) => `/file?path=${encodeURIComponent(p)}&token=${encodeURIComponent(token)}&v=${Date.now()}`;
+
+  function render() {
+    dirLabel.textContent = dirLabel.dataset.dir || "";
+    select.innerHTML = "";
+    for (const f of files) {
+      const opt = document.createElement("option");
+      opt.value = f;
+      opt.textContent = f;
+      opt.selected = f === active;
+      select.appendChild(opt);
+    }
+    const hasFiles = files.length > 0;
+    select.hidden = !hasFiles;
+    reloadBtn.hidden = !hasFiles;
+    empty.hidden = hasFiles;
+    frame.hidden = !active;
+    if (active && frame.dataset.path !== active) {
+      frame.dataset.path = active;
+      frame.src = fileUrl(active);
+    }
+  }
+
+  function refreshActive() {
+    if (active) frame.src = fileUrl(active);
+  }
+
+  select.addEventListener("change", async () => {
+    await fetch("/api/open", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-canvas-token": token },
+      body: JSON.stringify({ path: select.value }),
+    });
+  });
+  reloadBtn.addEventListener("click", refreshActive);
+
+  let retryDelay = 500;
+  function connect() {
+    const ws = new WebSocket(`ws://${location.host}/ws?token=${encodeURIComponent(token)}`);
+    ws.onopen = () => { dot.classList.add("on"); retryDelay = 500; };
+    ws.onclose = () => {
+      dot.classList.remove("on");
+      setTimeout(connect, retryDelay);
+      retryDelay = Math.min(retryDelay * 2, 5000);
+    };
+    ws.onmessage = (ev) => {
+      const msg = JSON.parse(ev.data);
+      if (msg.type === "state") {
+        files = msg.files;
+        active = msg.active;
+        dirLabel.dataset.dir = msg.dir;
+        render();
+      } else if (msg.type === "reload" && msg.path === active) {
+        refreshActive();
+      }
+    };
+  }
+  connect();
+})();
+</script>
+</body>
+</html>

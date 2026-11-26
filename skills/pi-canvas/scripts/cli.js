@@ -1,0 +1,201 @@
+#!/usr/bin/env node
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import fsp from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const SCRIPTS_DIR = path.dirname(fileURLToPath(import.meta.url));
+const DAEMON = path.join(SCRIPTS_DIR, "daemon.js");
+
+function parseArgs(argv) {
+	const args = { _: [] };
+	for (let i = 0; i < argv.length; i++) {
+		const a = argv[i];
+		if (a === "--dir") args.dir = argv[++i];
+		else if (a === "--path") args.path = argv[++i];
+		else if (a === "--wait") args.wait = Number(argv[++i]);
+		else if (a === "--no-open") args.noOpen = true;
+		else if (a.startsWith("--")) fail(`unknown flag: ${a}`);
+		else args._.push(a);
+	}
+	return args;
+}
+
+function fail(message) {
+	process.stderr.write(JSON.stringify({ error: message }, null, 2) + "\n");
+	process.exit(1);
+}
+
+function out(obj) {
+	process.stdout.write(JSON.stringify(obj, null, 2) + "\n");
+}
+
+const args = parseArgs(process.argv.slice(2));
+const cmd = args._[0];
+const dir = path.resolve(args.dir ?? path.join(process.cwd(), ".pi", "canvas"));
+const statePath = path.join(dir, ".canvas.json");
+
+function readState() {
+	try {
+		return JSON.parse(fs.readFileSync(statePath, "utf8"));
+	} catch {
+		return null;
+	}
+}
+
+function pidAlive(pid) {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+async function api(state, route, { method = "GET", body, timeout = 5000 } = {}) {
+	const res = await fetch(`http://127.0.0.1:${state.port}${route}`, {
+		method,
+		headers: { "x-canvas-token": state.token, ...(body ? { "content-type": "application/json" } : {}) },
+		body: body ? JSON.stringify(body) : undefined,
+		signal: AbortSignal.timeout(timeout),
+	});
+	const text = await res.text();
+	let data;
+	try {
+		data = JSON.parse(text);
+	} catch {
+		data = { raw: text };
+	}
+	if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+	return data;
+}
+
+async function runningState() {
+	const state = readState();
+	if (!state || !pidAlive(state.pid)) return null;
+	try {
+		await api(state, "/api/ping", { timeout: 1500 });
+		return state;
+	} catch {
+		return null;
+	}
+}
+
+function openBrowser(url) {
+	const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "cmd" : "xdg-open";
+	const argv = process.platform === "win32" ? ["/c", "start", "", url] : [url];
+	try {
+		const child = spawn(cmd, argv, { detached: true, stdio: "ignore" });
+		child.on("error", () => {});
+		child.unref();
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+async function killStale(state) {
+	// Only signal a pid that is actually our daemon (pid may have been reused).
+	try {
+		const cmdline = fs.readFileSync(`/proc/${state.pid}/cmdline`, "utf8");
+		if (cmdline.includes("daemon.js")) {
+			process.kill(state.pid, "SIGTERM");
+			await new Promise((r) => setTimeout(r, 300));
+		}
+	} catch {}
+}
+
+async function start() {
+	await fsp.mkdir(dir, { recursive: true });
+	let state = await runningState();
+	let reused = true;
+	if (!state) {
+		reused = false;
+		const stale = readState();
+		if (stale && pidAlive(stale.pid)) await killStale(stale);
+		const logFd = fs.openSync(path.join(dir, ".canvas.log"), "a");
+		const child = spawn(process.execPath, [DAEMON, dir], {
+			detached: true,
+			stdio: ["ignore", logFd, logFd],
+		});
+		child.unref();
+		fs.closeSync(logFd);
+		for (let i = 0; i < 50; i++) {
+			await new Promise((r) => setTimeout(r, 100));
+			state = await runningState();
+			if (state) break;
+		}
+		if (!state) fail(`daemon failed to start; see ${path.join(dir, ".canvas.log")}`);
+	}
+	const browserOpened = args.noOpen ? false : openBrowser(state.url);
+	out({ running: true, reused, url: state.url, dir, port: state.port, pid: state.pid, browserOpened });
+}
+
+async function stop() {
+	const state = await runningState();
+	if (!state) {
+		fs.rmSync(statePath, { force: true });
+		out({ running: false, stopped: false });
+		return;
+	}
+	try {
+		await api(state, "/api/shutdown", { method: "POST", timeout: 2000 });
+	} catch {}
+	for (let i = 0; i < 30 && pidAlive(state.pid); i++) {
+		await new Promise((r) => setTimeout(r, 100));
+	}
+	if (pidAlive(state.pid)) {
+		try {
+			process.kill(state.pid, "SIGTERM");
+		} catch {}
+	}
+	out({ running: false, stopped: true });
+}
+
+async function status() {
+	const state = await runningState();
+	if (!state) {
+		out({ running: false, dir });
+		return;
+	}
+	const s = await api(state, "/api/state");
+	out({ running: true, url: state.url, dir, port: state.port, pid: state.pid, files: s.files, active: s.active });
+}
+
+async function requireRunning() {
+	const state = await runningState();
+	if (!state) fail("canvas is not running; run: cli.js start");
+	return state;
+}
+
+async function list() {
+	const state = await requireRunning();
+	const s = await api(state, "/api/state");
+	out({ files: s.files, active: s.active });
+}
+
+async function open() {
+	const file = args._[1] ?? args.path;
+	if (!file) fail("usage: cli.js open <file>");
+	const state = await requireRunning();
+	const s = await api(state, "/api/open", { method: "POST", body: { path: file } });
+	out({ active: s.active });
+}
+
+async function errors() {
+	const state = await requireRunning();
+	const wait = Number.isFinite(args.wait) ? args.wait : 0;
+	const query = new URLSearchParams();
+	if (wait > 0) query.set("wait", String(wait));
+	if (args.path) query.set("path", args.path);
+	const suffix = query.size ? `?${query}` : "";
+	const s = await api(state, `/api/errors${suffix}`, { timeout: wait + 5000 });
+	out(s);
+}
+
+const commands = { start, stop, status, list, open, errors };
+if (!cmd || !commands[cmd]) {
+	fail(`usage: cli.js <${Object.keys(commands).join("|")}> [--dir DIR] [--no-open] [--wait MS] [--path FILE]`);
+}
+await commands[cmd]();

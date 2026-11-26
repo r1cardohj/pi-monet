@@ -1,0 +1,321 @@
+import { createServer } from "node:http";
+import { randomBytes } from "node:crypto";
+import fs from "node:fs";
+import fsp from "node:fs/promises";
+import path from "node:path";
+import { WebSocketServer } from "ws";
+
+const dir = process.argv[2];
+if (!dir) {
+	console.error("usage: daemon.js <dir>");
+	process.exit(1);
+}
+
+const STATE_FILE = path.join(dir, ".canvas.json");
+const IDLE_MS = 30 * 60 * 1000;
+const MAX_ERRORS_PER_FILE = 200;
+const token = randomBytes(16).toString("hex");
+
+let active = null;
+let lastActivity = Date.now();
+let shuttingDown = false;
+const clients = new Set();
+const errorBuffer = new Map();
+const debounceTimers = new Map();
+
+const MIME = {
+	".html": "text/html; charset=utf-8",
+	".htm": "text/html; charset=utf-8",
+	".svg": "image/svg+xml",
+	".js": "text/javascript; charset=utf-8",
+	".mjs": "text/javascript; charset=utf-8",
+	".css": "text/css; charset=utf-8",
+	".json": "application/json; charset=utf-8",
+	".md": "text/plain; charset=utf-8",
+	".txt": "text/plain; charset=utf-8",
+	".png": "image/png",
+	".jpg": "image/jpeg",
+	".jpeg": "image/jpeg",
+	".gif": "image/gif",
+	".webp": "image/webp",
+	".ico": "image/x-icon",
+	".wasm": "application/wasm",
+};
+
+const ERROR_SNIPPET = `<script>
+(() => {
+  const q = new URLSearchParams(location.search);
+  const report = (message, stack) => {
+    fetch("/api/client-error?token=" + encodeURIComponent(q.get("token") || ""), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path: q.get("path"), message: String(message), stack: String(stack || "") })
+    }).catch(() => {});
+  };
+  addEventListener("error", (e) => report(e.message, e.error && e.error.stack));
+  addEventListener("unhandledrejection", (e) => report(e.reason && (e.reason.message || e.reason), e.reason && e.reason.stack));
+  const origError = console.error;
+  console.error = (...args) => {
+    report(args.map((a) => {
+      if (typeof a === "string") return a;
+      try { return JSON.stringify(a); } catch { return String(a); }
+    }).join(" "), "");
+    origError.apply(console, args);
+  };
+})();
+</script>`;
+
+function touch() {
+	lastActivity = Date.now();
+}
+
+function sleep(ms) {
+	return new Promise((r) => setTimeout(r, ms));
+}
+
+async function listFiles() {
+	const entries = await fsp.readdir(dir, { withFileTypes: true });
+	const files = [];
+	for (const e of entries) {
+		if (!e.isFile() || e.name.startsWith(".")) continue;
+		const st = await fsp.stat(path.join(dir, e.name));
+		files.push({ path: e.name, mtime: st.mtimeMs });
+	}
+	files.sort((a, b) => b.mtime - a.mtime);
+	return files;
+}
+
+async function getState() {
+	const files = await listFiles();
+	if (active && !files.some((f) => f.path === active)) active = null;
+	if (!active && files.length) active = files[0].path;
+	return { dir, files: files.map((f) => f.path), active };
+}
+
+function broadcast(msg) {
+	const data = JSON.stringify(msg);
+	for (const ws of clients) {
+		if (ws.readyState === 1) ws.send(data);
+	}
+}
+
+async function syncState() {
+	const state = await getState();
+	broadcast({ type: "state", ...state });
+	return state;
+}
+
+// Reject traversal, absolute paths, NUL, and dotfiles (state file holds the token).
+function safePath(rel) {
+	if (!rel || rel.includes("\0")) return null;
+	if (rel.split(/[\\/]/).some((s) => s.startsWith("."))) return null;
+	const abs = path.resolve(dir, rel);
+	if (!abs.startsWith(dir + path.sep)) return null;
+	return abs;
+}
+
+function readBody(req, limit = 64 * 1024) {
+	return new Promise((resolve, reject) => {
+		const chunks = [];
+		let size = 0;
+		req.on("data", (c) => {
+			size += c.length;
+			if (size > limit) {
+				reject(new Error("body too large"));
+				req.destroy();
+				return;
+			}
+			chunks.push(c);
+		});
+		req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+		req.on("error", reject);
+	});
+}
+
+function pushError(file, message, stack) {
+	let errs = errorBuffer.get(file);
+	if (!errs) {
+		errs = [];
+		errorBuffer.set(file, errs);
+	}
+	const existing = errs.find((e) => e.message === message && e.stack === stack);
+	if (existing) {
+		existing.count++;
+		existing.ts = Date.now();
+		return;
+	}
+	errs.push({ message, stack, ts: Date.now(), count: 1 });
+	if (errs.length > MAX_ERRORS_PER_FILE) errs.shift();
+}
+
+function collectErrors(filterPath) {
+	const out = [];
+	for (const [file, errs] of [...errorBuffer]) {
+		if (filterPath && file !== filterPath) continue;
+		out.push(...errs.map((e) => ({ path: file, ...e })));
+		errorBuffer.delete(file);
+	}
+	return out.sort((a, b) => a.ts - b.ts);
+}
+
+const server = createServer(async (req, res) => {
+	touch();
+	const url = new URL(req.url, "http://127.0.0.1");
+	const authed =
+		url.searchParams.get("token") === token || req.headers["x-canvas-token"] === token;
+	const send = (code, body, headers = {}) => {
+		res.writeHead(code, headers);
+		res.end(body);
+	};
+	const json = (code, obj) => send(code, JSON.stringify(obj), { "content-type": "application/json" });
+
+	try {
+		if (url.pathname === "/api/client-error") {
+			// Sandboxed artifact iframes send Origin: null.
+			res.setHeader("access-control-allow-origin", "*");
+			res.setHeader("access-control-allow-headers", "content-type");
+			if (req.method === "OPTIONS") return send(204, "");
+			if (!authed) return json(401, { error: "bad token" });
+			if (req.method !== "POST") return json(405, { error: "method not allowed" });
+			const body = JSON.parse(await readBody(req));
+			const file = typeof body.path === "string" ? body.path : "(unknown)";
+			pushError(file, String(body.message ?? "").slice(0, 4000), String(body.stack ?? "").slice(0, 8000));
+			return json(200, { ok: true });
+		}
+
+		if (!authed) return json(401, { error: "bad token" });
+
+		if (url.pathname === "/" && req.method === "GET") {
+			const html = await fsp.readFile(new URL("./viewer.html", import.meta.url), "utf8");
+			return send(200, html, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+		}
+
+		if (url.pathname === "/api/ping" && req.method === "GET") {
+			return json(200, { ok: true, pid: process.pid });
+		}
+
+		if (url.pathname === "/api/state" && req.method === "GET") {
+			return json(200, await getState());
+		}
+
+		if (url.pathname === "/file" && req.method === "GET") {
+			const abs = safePath(url.searchParams.get("path"));
+			if (!abs) return json(403, { error: "forbidden path" });
+			let data;
+			try {
+				data = await fsp.readFile(abs);
+			} catch {
+				return json(404, { error: "not found" });
+			}
+			const ext = path.extname(abs).toLowerCase();
+			let body = data;
+			if (ext === ".html" || ext === ".htm") {
+				const text = data.toString("utf8");
+				body = /<head[^>]*>/i.test(text)
+					? text.replace(/<head[^>]*>/i, (m) => m + ERROR_SNIPPET)
+					: ERROR_SNIPPET + text;
+			}
+			return send(200, body, {
+				"content-type": MIME[ext] ?? "application/octet-stream",
+				"cache-control": "no-store",
+			});
+		}
+
+		if (url.pathname === "/api/open" && req.method === "POST") {
+			const body = JSON.parse(await readBody(req));
+			const abs = safePath(body.path);
+			if (!abs || !fs.existsSync(abs)) return json(404, { error: "no such file" });
+			active = path.relative(dir, abs);
+			return json(200, await syncState());
+		}
+
+		if (url.pathname === "/api/errors" && req.method === "GET") {
+			const wait = Math.min(Number(url.searchParams.get("wait")) || 0, 30000);
+			const filterPath = url.searchParams.get("path") || null;
+			const deadline = Date.now() + wait;
+			let errors = collectErrors(filterPath);
+			while (!errors.length && Date.now() < deadline) {
+				await sleep(100);
+				errors = collectErrors(filterPath);
+			}
+			return json(200, { errors });
+		}
+
+		if (url.pathname === "/api/shutdown" && req.method === "POST") {
+			json(200, { ok: true });
+			shutdown();
+			return;
+		}
+
+		return json(404, { error: "not found" });
+	} catch (err) {
+		return json(500, { error: String(err && err.message ? err.message : err) });
+	}
+});
+
+const wss = new WebSocketServer({ noServer: true });
+server.on("upgrade", (req, socket, head) => {
+	const url = new URL(req.url, "http://127.0.0.1");
+	if (url.pathname !== "/ws" || url.searchParams.get("token") !== token) {
+		socket.destroy();
+		return;
+	}
+	wss.handleUpgrade(req, socket, head, (ws) => {
+		clients.add(ws);
+		touch();
+		getState().then((s) => {
+			if (ws.readyState === 1) ws.send(JSON.stringify({ type: "state", ...s }));
+		});
+		ws.on("close", () => clients.delete(ws));
+		ws.on("message", () => touch());
+	});
+});
+
+const watcher = fs.watch(dir, (_event, filename) => {
+	if (!filename || filename.startsWith(".")) return;
+	clearTimeout(debounceTimers.get(filename));
+	debounceTimers.set(
+		filename,
+		setTimeout(async () => {
+			debounceTimers.delete(filename);
+			touch();
+			if (fs.existsSync(path.join(dir, filename))) {
+				broadcast({ type: "reload", path: filename });
+			}
+			await syncState();
+		}, 80),
+	);
+});
+watcher.on("error", () => shutdown());
+
+const idleTimer = setInterval(() => {
+	if (clients.size === 0 && Date.now() - lastActivity > IDLE_MS) shutdown();
+}, 60_000);
+
+function shutdown() {
+	if (shuttingDown) return;
+	shuttingDown = true;
+	clearInterval(idleTimer);
+	watcher.close();
+	for (const ws of clients) ws.terminate();
+	server.closeAllConnections();
+	server.close();
+	fs.rmSync(STATE_FILE, { force: true });
+	process.exit(0);
+}
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);
+
+server.listen(0, "127.0.0.1", async () => {
+	const port = server.address().port;
+	const state = {
+		pid: process.pid,
+		port,
+		token,
+		dir,
+		url: `http://127.0.0.1:${port}/?token=${token}`,
+		startedAt: Date.now(),
+	};
+	await fsp.writeFile(STATE_FILE, JSON.stringify(state, null, 2));
+	await syncState();
+});
