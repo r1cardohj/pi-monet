@@ -19,7 +19,7 @@
     transition: transform .28s cubic-bezier(.16,1,.3,1);
   }
   header.bar-hidden { transform: translateY(calc(-100% - 16px)); }
-  #hotzone { position: absolute; top: 0; left: 0; right: 0; height: 16px; z-index: 11; }
+  #collapse { padding: 2px 8px; color: #9ca3af; font-size: 11px; }
   #pill {
     position: absolute; top: 10px; left: 10px; z-index: 9;
     display: flex; align-items: center; gap: 8px; padding: 6px 12px;
@@ -79,6 +79,7 @@
 <body>
 <button id="pill" hidden><span id="pillDot" class="dotmini"></span><span id="pillSpin" class="spin" hidden></span><span class="chev">▴</span></button>
 <header>
+  <button id="collapse" title="Collapse toolbar">▴</button>
   <span id="dot"></span>
   <span class="brand">pi-canvas</span>
   <select id="files" hidden></select>
@@ -116,8 +117,6 @@
   const pill = document.getElementById("pill");
   const pillDot = document.getElementById("pillDot");
   const pillSpin = document.getElementById("pillSpin");
-  let hideTimer = null;
-  let barHover = false;
   const pickBtn = document.getElementById("pick");
   const agentCard = document.getElementById("agentCard");
   const acStrip = document.getElementById("acStrip");
@@ -169,12 +168,9 @@
   function setPickerUI(on) {
     pickerOn = on;
     pickBtn.classList.toggle("active", on);
-    if (on) showBar();
-    else scheduleHide();
   }
 
   function showBar() {
-    clearTimeout(hideTimer);
     header.classList.remove("bar-hidden");
     pill.hidden = true;
   }
@@ -184,19 +180,8 @@
     pill.hidden = false;
   }
 
-  function scheduleHide() {
-    clearTimeout(hideTimer);
-    hideTimer = setTimeout(() => {
-      if (!barHover && agentCard.hidden && !pickerOn) hideBar();
-    }, 1800);
-  }
-
   pill.addEventListener("click", showBar);
-  document.addEventListener("mousemove", (e) => {
-    barHover = !!e.target.closest("header");
-    if (e.clientY < 20) showBar();
-    else if (!header.classList.contains("bar-hidden")) scheduleHide();
-  });
+  document.getElementById("collapse").addEventListener("click", hideBar);
 
   function showToast(text) {
     toast.textContent = text;
@@ -253,12 +238,8 @@
     }
   }
 
-  document.getElementById("acClose").addEventListener("click", () => { agentCard.hidden = true; scheduleHide(); });
-  acStrip.addEventListener("click", () => {
-    agentCard.hidden = !agentCard.hidden;
-    if (agentCard.hidden) scheduleHide();
-    else showBar();
-  });
+  document.getElementById("acClose").addEventListener("click", () => { agentCard.hidden = true; });
+  acStrip.addEventListener("click", () => { agentCard.hidden = !agentCard.hidden; });
 
   pickBtn.addEventListener("click", () => {
     setPickerUI(!pickerOn);
@@ -268,14 +249,6 @@
   addEventListener("message", (e) => {
     if (e.source !== frame.contentWindow) return;
     const msg = e.data || {};
-    if (msg.type === "pointer") {
-      if (msg.y < 20) showBar();
-      else {
-        barHover = false;
-        scheduleHide();
-      }
-      return;
-    }
     if (msg.type === "annotation" && msg.payload) {
       fetch("/api/feedback", {
         method: "POST",
@@ -331,8 +304,7 @@
     };
   }
   connect();
-  showBar();
-  scheduleHide();
+  hideBar();
 })();
 </script>
 </body>
