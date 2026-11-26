@@ -82,10 +82,10 @@ const PICKER_SNIPPET = `<script>
   st.textContent = "@keyframes canvasPopIn{from{opacity:0;transform:scale(.96) translateY(6px)}to{opacity:1;transform:none}}.canvas-pop-in{animation:canvasPopIn .18s cubic-bezier(.16,1,.3,1)}.canvas-btn:hover{filter:brightness(.96)}";
   document.documentElement.appendChild(st);
   const pop = document.createElement("div");
-  pop.style.cssText = "position:fixed;z-index:2147483647;display:none;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:12px;width:280px;box-shadow:0 12px 32px rgba(0,0,0,.14),0 2px 8px rgba(0,0,0,.06);font:13px/1.4 system-ui,sans-serif;color:#1f2937;";
+  pop.style.cssText = "position:fixed;z-index:2147483647;display:none;background:linear-gradient(180deg,rgba(255,255,255,.78),rgba(255,255,255,.6));-webkit-backdrop-filter:blur(24px) saturate(1.8);backdrop-filter:blur(24px) saturate(1.8);border:1px solid rgba(255,255,255,.7);border-radius:16px;padding:12px;width:280px;box-shadow:0 12px 32px rgba(0,0,0,.18),0 2px 8px rgba(0,0,0,.08),inset 0 1px 0 rgba(255,255,255,.9);font:13px/1.4 system-ui,sans-serif;color:#1f2937;";
   const ta = document.createElement("textarea");
   ta.placeholder = "Write a comment… (Enter to send)";
-  ta.style.cssText = "width:100%;height:68px;resize:vertical;background:#f9fafb;color:#1f2937;border:1px solid #e5e7eb;border-radius:8px;padding:8px;font:inherit;outline:none;transition:border-color .12s,box-shadow .12s;";
+  ta.style.cssText = "width:100%;height:68px;resize:vertical;background:rgba(255,255,255,.6);color:#1f2937;border:1px solid rgba(0,0,0,.08);border-radius:10px;padding:8px;font:inherit;outline:none;box-shadow:inset 0 1px 3px rgba(0,0,0,.06);transition:border-color .12s,box-shadow .12s;";
   ta.addEventListener("focus", () => { ta.style.borderColor = "#2563eb"; ta.style.boxShadow = "0 0 0 3px rgba(37,99,235,.12)"; });
   ta.addEventListener("blur", () => { ta.style.borderColor = "#e5e7eb"; ta.style.boxShadow = "none"; });
   const row = document.createElement("div");
@@ -95,8 +95,8 @@ const PICKER_SNIPPET = `<script>
     b.textContent = text;
     b.className = "canvas-btn";
     b.style.cssText = primary
-      ? "border:none;border-radius:8px;padding:6px 14px;font:inherit;font-weight:500;cursor:pointer;color:#fff;background:#2563eb;"
-      : "border:1px solid #e5e7eb;border-radius:8px;padding:6px 14px;font:inherit;font-weight:500;cursor:pointer;color:#374151;background:#fff;";
+      ? "border:1px solid rgba(255,255,255,.4);border-radius:10px;padding:6px 14px;font:inherit;font-weight:500;cursor:pointer;color:#fff;background:linear-gradient(180deg,rgba(59,130,246,.92),rgba(37,99,235,.88));box-shadow:0 2px 8px rgba(37,99,235,.35),inset 0 1px 0 rgba(255,255,255,.4);"
+      : "border:1px solid rgba(255,255,255,.8);border-radius:10px;padding:6px 14px;font:inherit;font-weight:500;cursor:pointer;color:#374151;background:rgba(255,255,255,.6);box-shadow:0 1px 2px rgba(0,0,0,.06),inset 0 1px 0 rgba(255,255,255,.9);";
     return b;
   };
   const sendBtn = mkBtn("Send to agent", true);
