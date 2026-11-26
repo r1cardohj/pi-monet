@@ -175,7 +175,23 @@
     pillChev.textContent = "▴";
   }
 
-  pill.addEventListener("click", () => (shell.classList.contains("expanded") ? hideBar() : showBar()));
+  let collapseTimer = null;
+  function scheduleCollapse() {
+    clearTimeout(collapseTimer);
+    collapseTimer = setTimeout(() => {
+      if (agentCard.hidden) hideBar();
+    }, 250);
+  }
+
+  document.addEventListener("mousemove", (e) => {
+    if (!shell.classList.contains("expanded")) {
+      if (e.clientY < 52 && e.clientX < 95) showBar();
+    } else if (e.clientY < 55 || !agentCard.hidden) {
+      clearTimeout(collapseTimer);
+    } else {
+      scheduleCollapse();
+    }
+  });
 
   function showToast(text) {
     toast.textContent = text;
@@ -243,6 +259,13 @@
   addEventListener("message", (e) => {
     if (e.source !== frame.contentWindow) return;
     const msg = e.data || {};
+    if (msg.type === "pointer") {
+      if (shell.classList.contains("expanded")) {
+        if (msg.y < 55 || !agentCard.hidden) clearTimeout(collapseTimer);
+        else scheduleCollapse();
+      }
+      return;
+    }
     if (msg.type === "annotation" && msg.payload) {
       fetch("/api/feedback", {
         method: "POST",
