@@ -10,7 +10,8 @@
     ],
     "extensions": [
       "./extensions/canvas-bridge.ts",
-      "./extensions/design-command.ts"
+      "./extensions/design-command.ts",
+      "./extensions/canvas-command.ts"
     ]
   },
   "dependencies": {

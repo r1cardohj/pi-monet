@@ -55,7 +55,7 @@ The canvas doubles as an interactive design prototype: design the UI visually fi
    - reimplement it in the user's project using their framework (Vue/React/etc.) and design system
 3. This is translation, not sync: reinterpret the design into the target stack rather than copying inline styles / vanilla JS verbatim. Production code goes in the user's repo; the canvas artifact stays session-private.
 
-`/design <request>` activates this skill for a design task.
+`/design <request>` activates this skill for a design task. `/canvas [open|stop|status|shot]` is a user shortcut for direct canvas control without an agent turn.
 
 ## Rules
 
