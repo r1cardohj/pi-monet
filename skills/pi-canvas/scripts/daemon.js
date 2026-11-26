@@ -81,10 +81,10 @@ const PICKER_SNIPPET = `<script>
   overlay.style.cssText = "position:fixed;pointer-events:none;z-index:2147483646;border:2px solid #2563eb;background:rgba(37,99,235,.08);display:none;";
   document.documentElement.appendChild(overlay);
   const selOverlay = document.createElement("div");
-  selOverlay.style.cssText = "position:fixed;pointer-events:none;z-index:2147483645;border:2px solid #7c3aed;background:rgba(124,58,237,.12);border-radius:4px;display:none;box-shadow:0 0 0 4px rgba(124,58,237,.22),0 0 18px rgba(124,58,237,.4);animation:canvasSelPulse 1.4s ease-in-out infinite;";
+  selOverlay.style.cssText = "position:fixed;pointer-events:none;z-index:2147483645;border:2px solid #2563eb;background:rgba(37,99,235,.12);border-radius:4px;display:none;box-shadow:0 0 0 4px rgba(37,99,235,.22),0 0 18px rgba(37,99,235,.4);animation:canvasSelPulse 1.4s ease-in-out infinite;";
   document.documentElement.appendChild(selOverlay);
   const st = document.createElement("style");
-  st.textContent = "@keyframes canvasPopIn{from{opacity:0;transform:scale(.96) translateY(6px)}to{opacity:1;transform:none}}.canvas-pop-in{animation:canvasPopIn .18s cubic-bezier(.16,1,.3,1)}.canvas-btn:hover{filter:brightness(.96)}@keyframes canvasSelPulse{0%,100%{box-shadow:0 0 0 4px rgba(124,58,237,.22),0 0 18px rgba(124,58,237,.4)}50%{box-shadow:0 0 0 6px rgba(124,58,237,.14),0 0 26px rgba(124,58,237,.55)}}";
+  st.textContent = "@keyframes canvasPopIn{from{opacity:0;transform:scale(.96) translateY(6px)}to{opacity:1;transform:none}}.canvas-pop-in{animation:canvasPopIn .18s cubic-bezier(.16,1,.3,1)}.canvas-btn:hover{filter:brightness(.96)}@keyframes canvasSelPulse{0%,100%{box-shadow:0 0 0 4px rgba(37,99,235,.22),0 0 18px rgba(37,99,235,.4)}50%{box-shadow:0 0 0 6px rgba(37,99,235,.14),0 0 26px rgba(37,99,235,.55)}}";
   document.documentElement.appendChild(st);
   const pop = document.createElement("div");
   pop.style.cssText = "position:fixed;z-index:2147483647;display:none;background:linear-gradient(180deg,rgba(255,255,255,.78),rgba(255,255,255,.6));-webkit-backdrop-filter:blur(24px) saturate(1.8);backdrop-filter:blur(24px) saturate(1.8);border:1px solid rgba(255,255,255,.7);border-radius:16px;padding:12px;width:280px;box-shadow:0 12px 32px rgba(0,0,0,.18),0 2px 8px rgba(0,0,0,.08),inset 0 1px 0 rgba(255,255,255,.9);font:13px/1.4 system-ui,sans-serif;color:#1f2937;";
@@ -108,15 +108,21 @@ const PICKER_SNIPPET = `<script>
   const cancelBtn = mkBtn("Cancel", false);
   row.append(cancelBtn, sendBtn);
   const head = document.createElement("div");
-  head.style.cssText = "display:flex;align-items:center;gap:6px;margin-bottom:8px;justify-content:space-between;";
+  head.style.cssText = "display:flex;align-items:center;gap:8px;margin-bottom:8px;";
   const target = document.createElement("div");
-  target.style.cssText = "flex:none;font:600 11px/1.3 ui-monospace,monospace;color:#7c3aed;background:rgba(124,58,237,.12);padding:3px 8px;border-radius:6px;";
-  const upBtn = mkBtn("↑", false);
-  const downBtn = mkBtn("↓", false);
-  for (const b of [upBtn, downBtn]) { b.style.padding = "2px 9px"; b.style.fontSize = "12px"; }
+  target.style.cssText = "flex:none;font:600 13px/1.3 ui-monospace,monospace;color:#2563eb;background:rgba(37,99,235,.12);padding:3px 9px;border-radius:6px;";
+  const upBtn = mkBtn("", false);
+  const downBtn = mkBtn("", false);
+  const chev = (d) => '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="' + d + '"/></svg>';
+  upBtn.innerHTML = chev("M18 15l-6-6-6 6");
+  downBtn.innerHTML = chev("M6 9l6 6 6-6");
+  for (const b of [upBtn, downBtn]) { b.style.padding = "4px 7px"; b.style.color = "#2563eb"; b.style.display = "grid"; b.style.placeItems = "center"; }
   upBtn.title = "Select parent element";
   downBtn.title = "Back to child element";
-  head.append(target, upBtn, downBtn);
+  const nav = document.createElement("div");
+  nav.style.cssText = "display:flex;gap:4px;";
+  nav.append(upBtn, downBtn);
+  head.append(target, nav);
   pop.append(head, ta, row);
   document.documentElement.appendChild(pop);
 
