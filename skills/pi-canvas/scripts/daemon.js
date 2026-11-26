@@ -73,23 +73,31 @@ const PICKER_SNIPPET = `<script>
   let pickerOn = false;
   let current = null;
   const overlay = document.createElement("div");
-  overlay.style.cssText = "position:fixed;pointer-events:none;z-index:2147483646;border:2px solid #7aa2ff;background:rgba(122,162,255,.12);display:none;";
+  overlay.style.cssText = "position:fixed;pointer-events:none;z-index:2147483646;border:2px solid #2563eb;background:rgba(37,99,235,.08);display:none;";
   document.documentElement.appendChild(overlay);
+  const st = document.createElement("style");
+  st.textContent = "@keyframes canvasPopIn{from{opacity:0;transform:scale(.96) translateY(6px)}to{opacity:1;transform:none}}.canvas-pop-in{animation:canvasPopIn .18s cubic-bezier(.16,1,.3,1)}.canvas-btn:hover{filter:brightness(.96)}";
+  document.documentElement.appendChild(st);
   const pop = document.createElement("div");
-  pop.style.cssText = "position:fixed;z-index:2147483647;display:none;background:#1e2128;border:1px solid #363b45;border-radius:10px;padding:10px;width:260px;box-shadow:0 6px 24px rgba(0,0,0,.4);font:13px/1.4 system-ui,sans-serif;";
+  pop.style.cssText = "position:fixed;z-index:2147483647;display:none;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:12px;width:280px;box-shadow:0 12px 32px rgba(0,0,0,.14),0 2px 8px rgba(0,0,0,.06);font:13px/1.4 system-ui,sans-serif;color:#1f2937;";
   const ta = document.createElement("textarea");
   ta.placeholder = "Write a comment… (Enter to send)";
-  ta.style.cssText = "width:100%;height:64px;resize:vertical;background:#262a33;color:#d7dae0;border:1px solid #363b45;border-radius:6px;padding:6px;font:inherit;";
+  ta.style.cssText = "width:100%;height:68px;resize:vertical;background:#f9fafb;color:#1f2937;border:1px solid #e5e7eb;border-radius:8px;padding:8px;font:inherit;outline:none;transition:border-color .12s,box-shadow .12s;";
+  ta.addEventListener("focus", () => { ta.style.borderColor = "#2563eb"; ta.style.boxShadow = "0 0 0 3px rgba(37,99,235,.12)"; });
+  ta.addEventListener("blur", () => { ta.style.borderColor = "#e5e7eb"; ta.style.boxShadow = "none"; });
   const row = document.createElement("div");
   row.style.cssText = "display:flex;gap:8px;margin-top:8px;justify-content:flex-end;";
-  const mkBtn = (text, bg) => {
+  const mkBtn = (text, primary) => {
     const b = document.createElement("button");
     b.textContent = text;
-    b.style.cssText = "border:none;border-radius:6px;padding:5px 12px;font:inherit;cursor:pointer;color:#fff;background:" + bg + ";";
+    b.className = "canvas-btn";
+    b.style.cssText = primary
+      ? "border:none;border-radius:8px;padding:6px 14px;font:inherit;font-weight:500;cursor:pointer;color:#fff;background:#2563eb;"
+      : "border:1px solid #e5e7eb;border-radius:8px;padding:6px 14px;font:inherit;font-weight:500;cursor:pointer;color:#374151;background:#fff;";
     return b;
   };
-  const sendBtn = mkBtn("Send to agent", "#e07b39");
-  const cancelBtn = mkBtn("Cancel", "#363b45");
+  const sendBtn = mkBtn("Send to agent", true);
+  const cancelBtn = mkBtn("Cancel", false);
   row.append(cancelBtn, sendBtn);
   pop.append(ta, row);
   document.documentElement.appendChild(pop);
@@ -148,8 +156,11 @@ const PICKER_SNIPPET = `<script>
       html: el.outerHTML.slice(0, 600),
     };
     pop.style.display = "block";
-    pop.style.left = Math.min(e.clientX, innerWidth - 280) + "px";
-    pop.style.top = Math.min(e.clientY + 8, innerHeight - 140) + "px";
+    pop.style.left = Math.max(8, Math.min(e.clientX, innerWidth - 300)) + "px";
+    pop.style.top = Math.max(8, Math.min(e.clientY + 8, innerHeight - 160)) + "px";
+    pop.classList.remove("canvas-pop-in");
+    void pop.offsetWidth;
+    pop.classList.add("canvas-pop-in");
     ta.value = "";
     ta.focus();
   }, true);
