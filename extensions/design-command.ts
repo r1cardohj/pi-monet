@@ -5,7 +5,7 @@ export default function (pi: ExtensionAPI) {
 		description: "Design a UI in the canvas, then implement it in your project",
 		handler: async (args, ctx) => {
 			const request = args.trim();
-			const message = request ? `/skill:pi-canvas ${request}` : "/skill:pi-canvas";
+			const message = request ? `/skill:monet ${request}` : "/skill:monet";
 			pi.sendUserMessage(message, {
 				expandPromptTemplates: true,
 				...(ctx.isIdle() ? {} : { deliverAs: "followUp" }),

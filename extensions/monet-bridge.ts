@@ -8,7 +8,7 @@ const CLI = path.join(
 	path.dirname(fileURLToPath(import.meta.url)),
 	"..",
 	"skills",
-	"pi-canvas",
+	"pi-monet",
 	"scripts",
 	"cli.js",
 );
@@ -35,7 +35,7 @@ function formatFeedback(items: Feedback[]): string {
 	return items
 		.map((f) =>
 			[
-				`📝 Canvas comment (${f.path})`,
+				`📝 Monet comment (${f.path})`,
 				`Element: ${f.selector}`,
 				f.text ? `Text: "${f.text}"` : "",
 				f.html ? `Code: ${f.html}` : "",
@@ -49,7 +49,7 @@ function formatFeedback(items: Feedback[]): string {
 
 function formatErrors(items: CanvasError[]): string {
 	return (
-		"⚠️ Canvas runtime errors:\n\n" +
+		"⚠️ Monet runtime errors:\n\n" +
 		items
 			.map(
 				(e) =>
@@ -69,7 +69,7 @@ export default function (pi: ExtensionAPI) {
 	let pendingErrors: CanvasError[] = [];
 	let errorPushTimer: ReturnType<typeof setTimeout> | null = null;
 	let lastJobFile = "";
-	let canvasCwd = "";
+	let monetCwd = "";
 
 	const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -77,7 +77,7 @@ export default function (pi: ExtensionAPI) {
 		if (!daemon) return;
 		fetch(`http://127.0.0.1:${daemon.port}/api/agent-event`, {
 			method: "POST",
-			headers: { "content-type": "application/json", "x-canvas-token": daemon.token },
+			headers: { "content-type": "application/json", "x-monet-token": daemon.token },
 			body: JSON.stringify(event),
 		}).catch(() => {});
 	}
@@ -96,10 +96,10 @@ export default function (pi: ExtensionAPI) {
 		pendingErrors = [];
 		pi.sendMessage(
 			{
-				customType: "canvas-errors",
+				customType: "monet-errors",
 				content:
 					formatErrors(items) +
-					"\n\nFix the artifact(s) under .pi/canvas/ and save; the page hot-reloads automatically.",
+					"\n\nFix the artifact(s) under .pi/monet/ and save; the page hot-reloads automatically.",
 				display: true,
 			},
 			{ triggerTurn: true, deliverAs: "followUp" },
@@ -119,7 +119,7 @@ export default function (pi: ExtensionAPI) {
 			const out = await new Promise<string>((resolve, reject) => {
 				const child = spawn(
 					process.execPath,
-					[CLI, "screenshot", "--dir", path.join(canvasCwd, ".pi", "canvas"), "--path", file],
+					[CLI, "screenshot", "--dir", path.join(monetCwd, ".pi", "monet"), "--path", file],
 					{ stdio: ["ignore", "pipe", "pipe"] },
 				);
 				let o = "";
@@ -202,14 +202,14 @@ export default function (pi: ExtensionAPI) {
 		controller = new AbortController();
 		const signal = controller.signal;
 		const cwd = ctx.cwd;
-		canvasCwd = cwd;
+		monetCwd = cwd;
 
 		(async () => {
 			while (!signal.aborted) {
 				let state: { port: number; token: string } | null = null;
 				try {
 					state = JSON.parse(
-						fs.readFileSync(path.join(cwd, ".pi", "canvas", ".canvas.json"), "utf8"),
+						fs.readFileSync(path.join(cwd, ".pi", "monet", ".monet.json"), "utf8"),
 					);
 				} catch {}
 				if (!state) {
@@ -220,7 +220,7 @@ export default function (pi: ExtensionAPI) {
 				daemon = state;
 				try {
 					const res = await fetch(`http://127.0.0.1:${state.port}/api/feedback?wait=25000`, {
-						headers: { "x-canvas-token": state.token },
+						headers: { "x-monet-token": state.token },
 						signal,
 					});
 					const data = (await res.json()) as { feedback?: Feedback[] };
@@ -233,10 +233,10 @@ export default function (pi: ExtensionAPI) {
 						}
 						pi.sendMessage(
 							{
-								customType: "canvas-feedback",
+								customType: "monet-feedback",
 								content:
 									formatFeedback(data.feedback) +
-									"\n\nApply the comments above to the matching files under .pi/canvas/ (locate elements by selector / code snippet).",
+									"\n\nApply the comments above to the matching files under .pi/monet/ (locate elements by selector / code snippet).",
 								display: true,
 							},
 							{ triggerTurn: true, deliverAs: "followUp" },
@@ -257,7 +257,7 @@ export default function (pi: ExtensionAPI) {
 				}
 				try {
 					const res = await fetch(`http://127.0.0.1:${daemon.port}/api/errors?wait=25000`, {
-						headers: { "x-canvas-token": daemon.token },
+						headers: { "x-monet-token": daemon.token },
 						signal,
 					});
 					const data = (await res.json()) as { errors?: CanvasError[] };

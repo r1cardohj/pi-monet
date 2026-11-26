@@ -11,7 +11,7 @@ if (!dir) {
 	process.exit(1);
 }
 
-const STATE_FILE = path.join(dir, ".canvas.json");
+const STATE_FILE = path.join(dir, ".monet.json");
 const IDLE_MS = 30 * 60 * 1000;
 const MAX_ERRORS_PER_FILE = 200;
 const MAX_FEEDBACK = 100;
@@ -359,7 +359,7 @@ const server = createServer(async (req, res) => {
 	touch();
 	const url = new URL(req.url, "http://127.0.0.1");
 	const authed =
-		url.searchParams.get("token") === token || req.headers["x-canvas-token"] === token;
+		url.searchParams.get("token") === token || req.headers["x-monet-token"] === token;
 	const send = (code, body, headers = {}) => {
 		res.writeHead(code, headers);
 		res.end(body);
@@ -469,7 +469,7 @@ const server = createServer(async (req, res) => {
 
 		if (url.pathname === "/api/agent-event") {
 			res.setHeader("access-control-allow-origin", "*");
-			res.setHeader("access-control-allow-headers", "content-type, x-canvas-token");
+			res.setHeader("access-control-allow-headers", "content-type, x-monet-token");
 			if (req.method === "OPTIONS") return send(204, "");
 			if (!authed) return json(401, { error: "bad token" });
 			if (req.method !== "POST") return json(405, { error: "method not allowed" });

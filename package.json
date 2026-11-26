@@ -1,17 +1,32 @@
 {
-  "name": "pi-canvas",
+  "name": "pi-monet",
   "version": "0.1.0",
-  "description": "Browser canvas for pi: file-driven live HTML artifacts with runtime error feedback",
+  "description": "Monet: a live browser canvas for pi — file-driven HTML artifacts, element annotations, runtime + visual feedback, and a design-to-implement workflow",
   "type": "module",
   "license": "MIT",
+  "keywords": [
+    "pi-package",
+    "pi",
+    "extension",
+    "skill",
+    "canvas",
+    "preview",
+    "artifacts",
+    "design"
+  ],
+  "files": [
+    "skills",
+    "extensions",
+    "README.md"
+  ],
   "pi": {
     "skills": [
       "./skills"
     ],
     "extensions": [
-      "./extensions/canvas-bridge.ts",
+      "./extensions/monet-bridge.ts",
       "./extensions/design-command.ts",
-      "./extensions/canvas-command.ts"
+      "./extensions/monet-command.ts"
     ]
   },
   "dependencies": {

@@ -36,8 +36,8 @@ function out(obj) {
 
 const args = parseArgs(process.argv.slice(2));
 const cmd = args._[0];
-const dir = path.resolve(args.dir ?? path.join(process.cwd(), ".pi", "canvas"));
-const statePath = path.join(dir, ".canvas.json");
+const dir = path.resolve(args.dir ?? path.join(process.cwd(), ".pi", "monet"));
+const statePath = path.join(dir, ".monet.json");
 
 function readState() {
 	try {
@@ -59,7 +59,7 @@ function pidAlive(pid) {
 async function api(state, route, { method = "GET", body, timeout = 5000 } = {}) {
 	const res = await fetch(`http://127.0.0.1:${state.port}${route}`, {
 		method,
-		headers: { "x-canvas-token": state.token, ...(body ? { "content-type": "application/json" } : {}) },
+		headers: { "x-monet-token": state.token, ...(body ? { "content-type": "application/json" } : {}) },
 		body: body ? JSON.stringify(body) : undefined,
 		signal: AbortSignal.timeout(timeout),
 	});
@@ -139,7 +139,7 @@ async function start() {
 		reused = false;
 		const stale = readState();
 		if (stale && pidAlive(stale.pid)) await killStale(stale);
-		const logFd = fs.openSync(path.join(dir, ".canvas.log"), "a");
+		const logFd = fs.openSync(path.join(dir, ".monet.log"), "a");
 		const child = spawn(process.execPath, [DAEMON, dir], {
 			detached: true,
 			stdio: ["ignore", logFd, logFd],
@@ -151,7 +151,7 @@ async function start() {
 			state = await runningState();
 			if (state) break;
 		}
-		if (!state) fail(`daemon failed to start; see ${path.join(dir, ".canvas.log")}`);
+		if (!state) fail(`daemon failed to start; see ${path.join(dir, ".monet.log")}`);
 	}
 	const browserOpened = args.noOpen ? false : openBrowser(state.url);
 	out({ running: true, reused, url: state.url, dir, port: state.port, pid: state.pid, browserOpened });

@@ -15,14 +15,14 @@ const arg = (name, def) => {
 	const i = argv.indexOf(name);
 	return i >= 0 ? argv[i + 1] : def;
 };
-const dir = path.resolve(arg("--dir", path.join(process.cwd(), ".pi", "canvas")));
+const dir = path.resolve(arg("--dir", path.join(process.cwd(), ".pi", "monet")));
 const full = argv.includes("--full");
 const width = Number(arg("--width", "1280"));
 const height = Number(arg("--height", "900"));
 
 let state;
 try {
-	state = JSON.parse(fs.readFileSync(path.join(dir, ".canvas.json"), "utf8"));
+	state = JSON.parse(fs.readFileSync(path.join(dir, ".monet.json"), "utf8"));
 } catch {
 	fail("canvas is not running; run: cli.js start");
 }
@@ -91,7 +91,7 @@ class CDP {
 const chrome = findChrome();
 if (!chrome) fail("no Chrome/Chromium found; set BROWSER_BIN");
 
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), "pi-canvas-shot-"));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), "pi-monet-shot-"));
 let userDataDir = profile;
 if (isWsl() && chrome.toLowerCase().endsWith(".exe")) {
 	try {

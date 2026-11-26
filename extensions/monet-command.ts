@@ -7,7 +7,7 @@ const CLI = path.join(
 	path.dirname(fileURLToPath(import.meta.url)),
 	"..",
 	"skills",
-	"pi-canvas",
+	"pi-monet",
 	"scripts",
 	"cli.js",
 );
@@ -35,7 +35,7 @@ function runCli(args: string[], cwd: string): Promise<{ data: any; raw: string }
 }
 
 export default function (pi: ExtensionAPI) {
-	pi.registerCommand("canvas", {
+	pi.registerCommand("monet", {
 		description: "Control the browser canvas: open (default) | stop | status | shot [file]",
 		getArgumentCompletions: (prefix) => {
 			const items = ["open", "stop", "status", "shot"]
@@ -71,7 +71,7 @@ export default function (pi: ExtensionAPI) {
 				if (r.data?.path) ctx.ui.notify(`Screenshot saved: ${r.data.path}`, "info");
 				else ctx.ui.notify(r.data?.error || r.raw || "Screenshot failed", "error");
 			} else {
-				ctx.ui.notify("Usage: /canvas [open|stop|status|shot] [file]", "warning");
+				ctx.ui.notify("Usage: /monet [open|stop|status|shot] [file]", "warning");
 			}
 		},
 	});

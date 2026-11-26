@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>pi-canvas</title>
+<title>pi-monet</title>
 <style>
   :root { color-scheme: light; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -75,7 +75,7 @@
 <div id="shell">
   <button id="pill" title="Toggle toolbar"><span id="pillDot" class="dotmini"></span><span id="pillSpin" class="spin" hidden></span><span id="pillChev" class="chev">▴</span></button>
   <header id="bar">
-    <span class="brand">pi-canvas</span>
+    <span class="brand">pi-monet</span>
     <select id="files" hidden></select>
     <button id="reload" hidden>Reload</button>
     <button id="pick" hidden title="Picker mode; or Alt+click any element to annotate">🎯 Annotate</button>
@@ -269,13 +269,13 @@
     if (msg.type === "annotation" && msg.payload) {
       fetch("/api/feedback", {
         method: "POST",
-        headers: { "content-type": "application/json", "x-canvas-token": token },
+        headers: { "content-type": "application/json", "x-monet-token": token },
         body: JSON.stringify(msg.payload),
       })
         .then(() => {
           showToast("Comment sent to agent ✨");
           acShow();
-          return fetch("/api/agent-state", { headers: { "x-canvas-token": token } }).then((r) => r.json());
+          return fetch("/api/agent-state", { headers: { "x-monet-token": token } }).then((r) => r.json());
         })
         .then((s) => {
           for (const ev of s.events || []) acEvent(ev);
@@ -288,7 +288,7 @@
   select.addEventListener("change", async () => {
     await fetch("/api/open", {
       method: "POST",
-      headers: { "content-type": "application/json", "x-canvas-token": token },
+      headers: { "content-type": "application/json", "x-monet-token": token },
       body: JSON.stringify({ path: select.value }),
     });
   });
