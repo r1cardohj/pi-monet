@@ -24,6 +24,9 @@ const clients = new Set();
 const knownFiles = new Set();
 const errorBuffer = new Map();
 const feedbackBuffer = [];
+let agentStatus = "idle";
+let agentSeq = 0;
+const agentEvents = [];
 const debounceTimers = new Map();
 
 const MIME = {
@@ -72,11 +75,12 @@ const PICKER_SNIPPET = `<script>
 (() => {
   let pickerOn = false;
   let current = null;
+  let lastSeq = 0;
   const overlay = document.createElement("div");
   overlay.style.cssText = "position:fixed;pointer-events:none;z-index:2147483646;border:2px solid #2563eb;background:rgba(37,99,235,.08);display:none;";
   document.documentElement.appendChild(overlay);
   const st = document.createElement("style");
-  st.textContent = "@keyframes canvasPopIn{from{opacity:0;transform:scale(.96) translateY(6px)}to{opacity:1;transform:none}}.canvas-pop-in{animation:canvasPopIn .18s cubic-bezier(.16,1,.3,1)}.canvas-btn:hover{filter:brightness(.96)}";
+  st.textContent = "@keyframes canvasPopIn{from{opacity:0;transform:scale(.96) translateY(6px)}to{opacity:1;transform:none}}.canvas-pop-in{animation:canvasPopIn .18s cubic-bezier(.16,1,.3,1)}.canvas-btn:hover{filter:brightness(.96)}.canvas-spin{width:12px;height:12px;border:2px solid #dbeafe;border-top-color:#2563eb;border-radius:50%;animation:canvasSpin .7s linear infinite;display:inline-block;flex:none}@keyframes canvasSpin{to{transform:rotate(360deg)}}";
   document.documentElement.appendChild(st);
   const pop = document.createElement("div");
   pop.style.cssText = "position:fixed;z-index:2147483647;display:none;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:12px;width:280px;box-shadow:0 12px 32px rgba(0,0,0,.14),0 2px 8px rgba(0,0,0,.06);font:13px/1.4 system-ui,sans-serif;color:#1f2937;";
@@ -100,6 +104,27 @@ const PICKER_SNIPPET = `<script>
   const cancelBtn = mkBtn("Cancel", false);
   row.append(cancelBtn, sendBtn);
   pop.append(ta, row);
+  const statusBox = document.createElement("div");
+  statusBox.style.cssText = "display:none;";
+  const sHead = document.createElement("div");
+  sHead.style.cssText = "display:flex;align-items:center;gap:8px;margin-bottom:8px;";
+  const sSpin = document.createElement("span");
+  sSpin.className = "canvas-spin";
+  const sLabel = document.createElement("span");
+  sLabel.style.cssText = "font-weight:600;flex:1;";
+  sLabel.textContent = "Agent working…";
+  const sClose = document.createElement("button");
+  sClose.textContent = "×";
+  sClose.className = "canvas-btn";
+  sClose.style.cssText = "border:none;background:none;color:#9ca3af;font-size:16px;cursor:pointer;padding:0 2px;";
+  sHead.append(sSpin, sLabel, sClose);
+  const feed = document.createElement("div");
+  feed.style.cssText = "max-height:110px;overflow:auto;font-size:12px;display:flex;flex-direction:column;gap:4px;";
+  const textTail = document.createElement("div");
+  textTail.style.cssText = "font:11px/1.5 ui-monospace,monospace;color:#6b7280;max-height:80px;overflow:auto;white-space:pre-wrap;margin-top:8px;border-top:1px solid #f3f4f6;padding-top:6px;";
+  statusBox.append(sHead, feed, textTail);
+  pop.append(statusBox);
+  sClose.addEventListener("click", () => { pop.style.display = "none"; });
   document.documentElement.appendChild(pop);
 
   function selectorFor(el) {
@@ -124,6 +149,49 @@ const PICKER_SNIPPET = `<script>
     overlay.style.display = "none";
     pop.style.display = "none";
     document.body.style.cursor = on ? "crosshair" : "";
+  }
+
+  function setAgentStatus(status, aborted) {
+    sSpin.style.display = status === "working" ? "inline-block" : "none";
+    sLabel.textContent = status === "working" ? "Agent working…" : aborted ? "Aborted ⚠️" : "Done ✅";
+  }
+
+  function agentLine(ev) {
+    if (ev.seq && ev.seq <= lastSeq) return;
+    if (ev.seq) lastSeq = ev.seq;
+    if (ev.kind === "tool" && ev.state === "start") {
+      const line = document.createElement("div");
+      line.dataset.id = ev.id || "";
+      line.textContent = "⏳ " + ev.name + (ev.summary ? " " + ev.summary : "");
+      feed.appendChild(line);
+      while (feed.children.length > 8) feed.removeChild(feed.firstChild);
+      feed.scrollTop = feed.scrollHeight;
+    } else if (ev.kind === "tool" && ev.state === "end") {
+      const line = [...feed.children].find((c) => c.dataset.id === ev.id);
+      if (line) line.textContent = (ev.isError ? "❌ " : "✅ ") + line.textContent.slice(2);
+    } else if (ev.kind === "text") {
+      textTail.textContent = ev.tail || "";
+      textTail.scrollTop = textTail.scrollHeight;
+    } else if (ev.kind === "job_start") {
+      feed.innerHTML = "";
+      textTail.textContent = "";
+      setAgentStatus("working");
+    } else if (ev.kind === "job_end") {
+      setAgentStatus("idle", ev.aborted);
+    }
+  }
+
+  function showStatus() {
+    ta.style.display = "none";
+    row.style.display = "none";
+    statusBox.style.display = "block";
+    setAgentStatus("working");
+  }
+
+  function showForm() {
+    statusBox.style.display = "none";
+    ta.style.display = "";
+    row.style.display = "";
   }
 
   document.addEventListener("mousemove", (e) => {
@@ -161,6 +229,7 @@ const PICKER_SNIPPET = `<script>
     pop.classList.remove("canvas-pop-in");
     void pop.offsetWidth;
     pop.classList.add("canvas-pop-in");
+    showForm();
     ta.value = "";
     ta.focus();
   }, true);
@@ -174,7 +243,10 @@ const PICKER_SNIPPET = `<script>
     const comment = ta.value.trim();
     if (!comment || !current) return;
     parent.postMessage({ type: "annotation", payload: { ...current, comment } }, "*");
-    pop.style.display = "none";
+    showStatus();
+    pop.classList.remove("canvas-pop-in");
+    void pop.offsetWidth;
+    pop.classList.add("canvas-pop-in");
   }
   sendBtn.addEventListener("click", submitComment);
   ta.addEventListener("keydown", (e) => {
@@ -186,6 +258,14 @@ const PICKER_SNIPPET = `<script>
 
   addEventListener("message", (e) => {
     if (e.data && e.data.type === "picker") setPicker(!!e.data.on);
+    if (e.data && e.data.type === "agent") agentLine(e.data.event || {});
+    if (e.data && e.data.type === "agent-init") {
+      lastSeq = 0;
+      feed.innerHTML = "";
+      textTail.textContent = "";
+      for (const ev of e.data.events || []) agentLine(ev);
+      setAgentStatus(e.data.status, false);
+    }
   });
 })();
 </script>`;
@@ -395,6 +475,30 @@ const server = createServer(async (req, res) => {
 				feedback = feedbackBuffer.splice(0);
 			}
 			return json(200, { feedback });
+		}
+
+		if (url.pathname === "/api/agent-event") {
+			res.setHeader("access-control-allow-origin", "*");
+			res.setHeader("access-control-allow-headers", "content-type, x-canvas-token");
+			if (req.method === "OPTIONS") return send(204, "");
+			if (!authed) return json(401, { error: "bad token" });
+			if (req.method !== "POST") return json(405, { error: "method not allowed" });
+			const ev = JSON.parse(await readBody(req));
+			if (ev.kind === "job_start") {
+				agentEvents.length = 0;
+				agentStatus = "working";
+			} else if (ev.kind === "job_end") {
+				agentStatus = "idle";
+			}
+			const stamped = { ...ev, seq: ++agentSeq, ts: Date.now() };
+			agentEvents.push(stamped);
+			if (agentEvents.length > 60) agentEvents.shift();
+			broadcast({ type: "agent", event: stamped, status: agentStatus });
+			return json(200, { ok: true });
+		}
+
+		if (url.pathname === "/api/agent-state" && req.method === "GET") {
+			return json(200, { status: agentStatus, events: agentEvents });
 		}
 
 		if (url.pathname === "/api/shutdown" && req.method === "POST") {
