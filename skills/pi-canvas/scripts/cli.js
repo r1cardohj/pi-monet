@@ -15,6 +15,9 @@ function parseArgs(argv) {
 		if (a === "--dir") args.dir = argv[++i];
 		else if (a === "--path") args.path = argv[++i];
 		else if (a === "--wait") args.wait = Number(argv[++i]);
+		else if (a === "--width") args.width = Number(argv[++i]);
+		else if (a === "--height") args.height = Number(argv[++i]);
+		else if (a === "--full") args.full = true;
 		else if (a === "--no-open") args.noOpen = true;
 		else if (a.startsWith("--")) fail(`unknown flag: ${a}`);
 		else args._.push(a);
@@ -224,7 +227,31 @@ async function feedback() {
 	out(s);
 }
 
-const commands = { start, stop, status, list, open, errors, feedback };
+async function screenshot() {
+	const state = await requireRunning();
+	let file = args._[1] ?? args.path;
+	if (!file) {
+		const s = await api(state, "/api/state");
+		file = s.active;
+	}
+	if (!file) fail("no active artifact; specify a file");
+	const childArgs = [path.join(SCRIPTS_DIR, "screenshot.js"), "--dir", dir, "--path", file];
+	if (args.full) childArgs.push("--full");
+	if (args.width) childArgs.push("--width", String(args.width));
+	if (args.height) childArgs.push("--height", String(args.height));
+	const result = await new Promise((resolve) => {
+		const child = spawn(process.execPath, childArgs, { stdio: ["ignore", "pipe", "pipe"] });
+		let stdout = "";
+		let stderr = "";
+		child.stdout.on("data", (d) => (stdout += d));
+		child.stderr.on("data", (d) => (stderr += d));
+		child.on("close", () => resolve({ stdout, stderr }));
+	});
+	if (result.stdout.trim()) process.stdout.write(result.stdout.trim() + "\n");
+	else fail(result.stderr.trim() || "screenshot failed");
+}
+
+const commands = { start, stop, status, list, open, errors, feedback, screenshot };
 if (!cmd || !commands[cmd]) {
 	fail(`usage: cli.js <${Object.keys(commands).join("|")}> [--dir DIR] [--no-open] [--wait MS] [--path FILE]`);
 }

@@ -1,6 +1,17 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const CLI = path.join(
+	path.dirname(fileURLToPath(import.meta.url)),
+	"..",
+	"skills",
+	"pi-canvas",
+	"scripts",
+	"cli.js",
+);
 
 interface Feedback {
 	path: string;
@@ -57,6 +68,8 @@ export default function (pi: ExtensionAPI) {
 	let textTimer: ReturnType<typeof setTimeout> | null = null;
 	let pendingErrors: CanvasError[] = [];
 	let errorPushTimer: ReturnType<typeof setTimeout> | null = null;
+	let lastJobFile = "";
+	let canvasCwd = "";
 
 	const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -99,6 +112,32 @@ export default function (pi: ExtensionAPI) {
 			errorPushTimer = null;
 			if (!agentBusy) pushErrors();
 		}, 1500);
+	}
+
+	async function autoScreenshot(file: string) {
+		try {
+			const out = await new Promise<string>((resolve, reject) => {
+				const child = spawn(
+					process.execPath,
+					[CLI, "screenshot", "--dir", path.join(canvasCwd, ".pi", "canvas"), "--path", file],
+					{ stdio: ["ignore", "pipe", "pipe"] },
+				);
+				let o = "";
+				child.stdout.on("data", (d) => (o += d));
+				child.on("error", reject);
+				child.on("close", () => resolve(o));
+			});
+			const parsed = JSON.parse(out.trim()) as { path?: string };
+			if (!parsed.path) return;
+			const data = fs.readFileSync(parsed.path).toString("base64");
+			pi.sendUserMessage(
+				[
+					{ type: "text", text: `Visual check of ${file} after your changes — review the rendering:` },
+					{ type: "image", data, mimeType: "image/png" },
+				],
+				{ deliverAs: "followUp" },
+			);
+		} catch {}
 	}
 
 	pi.on("agent_start", async () => {
@@ -149,6 +188,7 @@ export default function (pi: ExtensionAPI) {
 			jobActive = false;
 			flushText();
 			post({ kind: "job_end", aborted: !!event.aborted });
+			if (!event.aborted && lastJobFile) void autoScreenshot(lastJobFile);
 		}
 		if (errorPushTimer) {
 			clearTimeout(errorPushTimer);
@@ -162,6 +202,7 @@ export default function (pi: ExtensionAPI) {
 		controller = new AbortController();
 		const signal = controller.signal;
 		const cwd = ctx.cwd;
+		canvasCwd = cwd;
 
 		(async () => {
 			while (!signal.aborted) {
@@ -184,6 +225,7 @@ export default function (pi: ExtensionAPI) {
 					});
 					const data = (await res.json()) as { feedback?: Feedback[] };
 					if (data.feedback?.length) {
+						lastJobFile = data.feedback[0].path;
 						if (!jobActive) {
 							jobActive = true;
 							textBuf = "";

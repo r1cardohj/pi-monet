@@ -20,7 +20,8 @@ All commands below are `node <skill-dir>/scripts/cli.js ...` (resolve `<skill-di
    - One self-contained file per artifact: inline CSS and JS. CDN libraries (unpkg, esm.sh, jsdelivr) are allowed.
    - The page reloads automatically on save; do not ask the user to refresh.
 3. Runtime errors arrive automatically as `canvas-errors` messages (pi bridge) once the page throws after a change and you go idle. Fix the file and save; no manual check needed. Without the bridge, drain them with `cli.js errors --wait 3000` and repeat until `[]`.
-4. Multiple artifacts: `list` shows them, `open <file>` switches the visible one. Newest file is shown by default.
+4. Verify visually: `node <skill-dir>/scripts/cli.js screenshot [--path FILE] [--full]` returns a PNG path — `read` it to see the rendered artifact. After an annotation job the bridge auto-sends you a screenshot; review it and fix any visual issues.
+5. Multiple artifacts: `list` shows them, `open <file>` switches the visible one. Newest file is shown by default.
 
 ## Commands
 
@@ -33,6 +34,7 @@ All commands below are `node <skill-dir>/scripts/cli.js ...` (resolve `<skill-di
 | `open <file>` | Show a specific artifact |
 | `errors [--wait MS] [--path FILE]` | Drain captured console errors / uncaught exceptions (in pi the bridge pushes them automatically); `--wait` blocks until new errors arrive or timeout |
 | `feedback [--wait MS]` | Drain user element annotations (in pi the bridge delivers them automatically) |
+| `screenshot [--path FILE] [--full] [--width N] [--height N]` | Render the artifact in headless Chrome and save a PNG; returns its path to `read` |
 
 ## User annotations (element picker)
 
