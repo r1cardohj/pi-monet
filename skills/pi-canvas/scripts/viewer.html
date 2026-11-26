@@ -9,30 +9,24 @@
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; }
   body { position: relative; overflow: hidden; background: #eef0f3; color: #1f2937; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  header {
-    position: absolute; top: 10px; left: 10px; right: 10px; z-index: 10;
-    display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+  #shell {
+    position: absolute; top: 10px; left: 10px; z-index: 10;
+    display: flex; align-items: center; gap: 6px; padding: 8px 12px;
+    width: 72px; border-radius: 999px; overflow: hidden; white-space: nowrap;
     background: linear-gradient(180deg, rgba(255,255,255,.72), rgba(255,255,255,.55));
     -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8);
-    border: 1px solid rgba(255,255,255,.65); border-radius: 16px;
+    border: 1px solid rgba(255,255,255,.65);
     box-shadow: 0 8px 24px rgba(0,0,0,.10), 0 1px 3px rgba(0,0,0,.06), inset 0 1px 0 rgba(255,255,255,.9);
-    clip-path: inset(0 0 0 0 round 16px);
-    transition: clip-path .38s cubic-bezier(.4,0,.2,1);
+    transition: width .38s cubic-bezier(.4,0,.2,1), border-radius .38s cubic-bezier(.4,0,.2,1);
   }
-  header.bar-hidden { clip-path: inset(0 100% 0 0 round 16px); }
-  #collapse { padding: 2px 8px; color: #9ca3af; font-size: 11px; }
-  #pill {
-    position: absolute; top: 10px; left: 10px; z-index: 9;
-    display: flex; align-items: center; gap: 8px; padding: 6px 12px;
-    background: linear-gradient(180deg, rgba(255,255,255,.72), rgba(255,255,255,.55));
-    -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8);
-    border: 1px solid rgba(255,255,255,.65); border-radius: 999px; cursor: pointer;
-    box-shadow: 0 8px 24px rgba(0,0,0,.10), inset 0 1px 0 rgba(255,255,255,.9);
-  }
+  #shell:not(.expanded) { justify-content: center; }
+  #shell.expanded { width: calc(100% - 20px); border-radius: 16px; }
+  #pill { flex: none; display: flex; align-items: center; gap: 8px; padding: 2px; background: none; border: none; box-shadow: none; cursor: pointer; color: #374151; font: inherit; }
+  #pill:hover { background: none; }
+  #bar { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; opacity: 0; pointer-events: none; transition: opacity .18s; }
+  #shell.expanded #bar { opacity: 1; pointer-events: auto; transition: opacity .25s .14s; }
   .dotmini { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; flex: none; }
   .dotmini.on { background: #22c55e; }
-  #dot { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; flex: none; }
-  #dot.on { background: #22c55e; }
   .brand { font-weight: 600; color: #111827; letter-spacing: -.01em; white-space: nowrap; }
   select { background: rgba(255,255,255,.55); color: #374151; border: 1px solid rgba(255,255,255,.8); border-radius: 10px; padding: 5px 10px; font: inherit; max-width: 40vw; box-shadow: 0 1px 2px rgba(0,0,0,.05), inset 0 1px 0 rgba(255,255,255,.9); }
   select:hover { background: rgba(255,255,255,.8); }
@@ -51,7 +45,7 @@
   }
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   #agentCard {
-    position: absolute; top: calc(100% + 10px); left: 0; width: 320px; z-index: 30;
+    position: fixed; top: 56px; left: 10px; width: 320px; z-index: 30;
     background: linear-gradient(180deg, rgba(255,255,255,.78), rgba(255,255,255,.62));
     -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8);
     border: 1px solid rgba(255,255,255,.7); border-radius: 16px; padding: 12px;
@@ -78,24 +72,24 @@
 </style>
 </head>
 <body>
-<button id="pill" hidden><span id="pillDot" class="dotmini"></span><span id="pillSpin" class="spin" hidden></span><span class="chev">▴</span></button>
-<header>
-  <button id="collapse" title="Collapse toolbar">▴</button>
-  <span id="dot"></span>
-  <span class="brand">pi-canvas</span>
-  <select id="files" hidden></select>
-  <button id="reload" hidden>Reload</button>
-  <button id="pick" hidden title="Picker mode; or Alt+click any element to annotate">🎯 Annotate</button>
-  <div id="acWrap">
-    <button id="acStrip" hidden><span id="acSpin" class="spin"></span><span id="acLine"></span><span class="chev">▾</span></button>
-    <div id="agentCard" hidden>
-      <div class="ac-head"><span id="acSpinC" class="spin"></span><span id="acLabel">Agent working…</span><button id="acClose">×</button></div>
-      <div id="acFeed"></div>
-      <div id="acText"></div>
+<div id="shell">
+  <button id="pill" title="Toggle toolbar"><span id="pillDot" class="dotmini"></span><span id="pillSpin" class="spin" hidden></span><span id="pillChev" class="chev">▴</span></button>
+  <header id="bar">
+    <span class="brand">pi-canvas</span>
+    <select id="files" hidden></select>
+    <button id="reload" hidden>Reload</button>
+    <button id="pick" hidden title="Picker mode; or Alt+click any element to annotate">🎯 Annotate</button>
+    <div id="acWrap">
+      <button id="acStrip" hidden><span id="acSpin" class="spin"></span><span id="acLine"></span><span class="chev">▾</span></button>
     </div>
-  </div>
-  <span id="dir"></span>
-</header>
+    <span id="dir"></span>
+  </header>
+</div>
+<div id="agentCard" hidden>
+  <div class="ac-head"><span id="acSpinC" class="spin"></span><span id="acLabel">Agent working…</span><button id="acClose">×</button></div>
+  <div id="acFeed"></div>
+  <div id="acText"></div>
+</div>
 <main>
   <div id="empty">
     <div>No artifacts yet.</div>
@@ -108,16 +102,16 @@
 <script>
 (() => {
   const token = new URLSearchParams(location.search).get("token") || "";
-  const dot = document.getElementById("dot");
   const select = document.getElementById("files");
   const reloadBtn = document.getElementById("reload");
   const frame = document.getElementById("frame");
   const empty = document.getElementById("empty");
   const dirLabel = document.getElementById("dir");
-  const header = document.querySelector("header");
+  const shell = document.getElementById("shell");
   const pill = document.getElementById("pill");
   const pillDot = document.getElementById("pillDot");
   const pillSpin = document.getElementById("pillSpin");
+  const pillChev = document.getElementById("pillChev");
   const pickBtn = document.getElementById("pick");
   const agentCard = document.getElementById("agentCard");
   const acStrip = document.getElementById("acStrip");
@@ -172,17 +166,16 @@
   }
 
   function showBar() {
-    header.classList.remove("bar-hidden");
-    pill.hidden = true;
+    shell.classList.add("expanded");
+    pillChev.textContent = "▾";
   }
 
   function hideBar() {
-    header.classList.add("bar-hidden");
-    pill.hidden = false;
+    shell.classList.remove("expanded");
+    pillChev.textContent = "▴";
   }
 
-  pill.addEventListener("click", showBar);
-  document.getElementById("collapse").addEventListener("click", hideBar);
+  pill.addEventListener("click", () => (shell.classList.contains("expanded") ? hideBar() : showBar()));
 
   function showToast(text) {
     toast.textContent = text;
@@ -281,9 +274,8 @@
   let retryDelay = 500;
   function connect() {
     const ws = new WebSocket(`ws://${location.host}/ws?token=${encodeURIComponent(token)}`);
-    ws.onopen = () => { dot.classList.add("on"); pillDot.classList.add("on"); retryDelay = 500; };
+    ws.onopen = () => { pillDot.classList.add("on"); retryDelay = 500; };
     ws.onclose = () => {
-      dot.classList.remove("on");
       pillDot.classList.remove("on");
       setTimeout(connect, retryDelay);
       retryDelay = Math.min(retryDelay * 2, 5000);
