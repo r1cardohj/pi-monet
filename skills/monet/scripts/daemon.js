@@ -165,7 +165,7 @@ const PICKER_SNIPPET = `<script>
   target.style.cssText = "flex:none;font:600 13px/1.3 ui-monospace,monospace;color:#2563eb;background:rgba(37,99,235,.12);padding:3px 9px;border-radius:6px;";
   const upBtn = mkBtn("", false);
   const downBtn = mkBtn("", false);
-  const chev = (d) => '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="' + d + '"/></svg>';
+  const chev = (d) => '<svg width="14" height="14" style="width:14px;height:14px;display:block;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="' + d + '"/></svg>';
   upBtn.innerHTML = chev("M18 15l-6-6-6 6");
   downBtn.innerHTML = chev("M6 9l6 6 6-6");
   for (const b of [upBtn, downBtn]) { b.style.padding = "4px 7px"; b.style.color = "#2563eb"; b.style.display = "grid"; b.style.placeItems = "center"; }
