@@ -53,6 +53,23 @@
     animation: acIn .18s cubic-bezier(.16,1,.3,1);
   }
   @keyframes acIn { from { opacity: 0; transform: scale(.96) translateY(6px); } to { opacity: 1; transform: none; } }
+  #undo, #hist { padding: 5px 8px; display: grid; place-items: center; color: #374151; }
+  #histCard {
+    position: fixed; top: 56px; right: 10px; width: 300px; z-index: 30;
+    background: linear-gradient(180deg, rgba(255,255,255,.78), rgba(255,255,255,.62));
+    -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8);
+    border: 1px solid rgba(255,255,255,.7); border-radius: 16px; padding: 12px;
+    box-shadow: 0 12px 32px rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.9);
+    animation: acIn .18s cubic-bezier(.16,1,.3,1);
+  }
+  #histTitle { font-weight: 600; flex: 1; }
+  #histList { display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow: auto; }
+  .hist-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 9px; border: 1px solid transparent; border-radius: 9px; background: rgba(255,255,255,.5); font: inherit; cursor: pointer; text-align: left; color: #374151; box-shadow: none; }
+  .hist-row:hover { background: rgba(255,255,255,.9); }
+  .hist-row.current { border-color: #2563eb; background: rgba(37,99,235,.10); }
+  .hist-id { font: 600 11px ui-monospace, monospace; color: #2563eb; flex: none; }
+  .hist-note { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hist-meta { font-size: 11px; color: #9ca3af; flex: none; }
   #acWrap { position: relative; flex: 1; min-width: 140px; display: flex; }
   #acStrip { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; max-width: 100%; background: none; border: none; box-shadow: none; padding: 4px 8px; border-radius: 10px; color: #374151; font: inherit; cursor: pointer; }
   #acStrip:hover { background: rgba(255,255,255,.6); }
@@ -79,6 +96,8 @@
     <select id="files" hidden></select>
     <button id="reload" hidden>Reload</button>
     <button id="pick" hidden title="Picker mode; or Alt+click any element to annotate">🎯 Annotate</button>
+    <button id="undo" hidden title="Undo last change"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/></svg></button>
+    <button id="hist" hidden title="Version history"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg></button>
     <div id="acWrap">
       <button id="acStrip" hidden><span id="acSpin" class="spin"></span><span id="acLine"></span><span class="chev">▾</span></button>
     </div>
@@ -89,6 +108,10 @@
   <div class="ac-head"><span id="acSpinC" class="spin"></span><span id="acLabel">Agent working…</span><button id="acClose">×</button></div>
   <div id="acFeed"></div>
   <div id="acText"></div>
+</div>
+<div id="histCard" hidden>
+  <div class="ac-head"><span id="histTitle">History</span><button id="histClose">×</button></div>
+  <div id="histList"></div>
 </div>
 <main>
   <div id="empty">
@@ -121,6 +144,10 @@
   const acLabel = document.getElementById("acLabel");
   const acFeed = document.getElementById("acFeed");
   const acText = document.getElementById("acText");
+  const undoBtn = document.getElementById("undo");
+  const histBtn = document.getElementById("hist");
+  const histCard = document.getElementById("histCard");
+  const histList = document.getElementById("histList");
   let lastSeq = 0;
   const toast = document.getElementById("toast");
   let active = null;
@@ -144,6 +171,8 @@
     select.hidden = !hasFiles;
     reloadBtn.hidden = !hasFiles;
     pickBtn.hidden = !hasFiles;
+    undoBtn.hidden = !hasFiles;
+    histBtn.hidden = !hasFiles;
     empty.hidden = hasFiles;
     frame.hidden = !active;
     if (active && frame.dataset.path !== active) {
@@ -294,6 +323,39 @@
   });
   reloadBtn.addEventListener("click", refreshActive);
 
+  async function fetchHistory() {
+    if (!active) return;
+    const s = await fetch(`/api/history?path=${encodeURIComponent(active)}`, { headers: { "x-monet-token": token } }).then((r) => r.json());
+    histList.innerHTML = "";
+    for (const v of (s.versions || []).slice().reverse()) {
+      const row = document.createElement("button");
+      row.className = "hist-row" + (v.id === s.current ? " current" : "");
+      const time = new Date(v.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const kb = (v.size / 1024).toFixed(1) + "K";
+      row.innerHTML = '<span class="hist-id">#' + v.id + '</span><span class="hist-note"></span><span class="hist-meta">' + time + " · " + kb + "</span>";
+      row.querySelector(".hist-note").textContent = v.note || (v.id === s.current ? "current" : "—");
+      row.title = "Restore this version";
+      row.addEventListener("click", async () => {
+        await fetch("/api/restore", { method: "POST", headers: { "content-type": "application/json", "x-monet-token": token }, body: JSON.stringify({ path: active, id: v.id }) });
+        showToast("Restored #" + v.id);
+        fetchHistory();
+      });
+      histList.appendChild(row);
+    }
+  }
+
+  undoBtn.addEventListener("click", async () => {
+    if (!active) return;
+    const r = await fetch("/api/undo", { method: "POST", headers: { "content-type": "application/json", "x-monet-token": token }, body: JSON.stringify({ path: active }) }).then((r) => r.json());
+    showToast(r.id ? "Undone → #" + r.id : r.error || "Nothing to undo");
+    if (!histCard.hidden) fetchHistory();
+  });
+  histBtn.addEventListener("click", () => {
+    histCard.hidden = !histCard.hidden;
+    if (!histCard.hidden) fetchHistory();
+  });
+  document.getElementById("histClose").addEventListener("click", () => { histCard.hidden = true; });
+
   let retryDelay = 500;
   function connect() {
     const ws = new WebSocket(`ws://${location.host}/ws?token=${encodeURIComponent(token)}`);
@@ -310,8 +372,11 @@
         active = msg.active;
         dirLabel.dataset.dir = msg.dir;
         render();
+        if (!histCard.hidden) fetchHistory();
       } else if (msg.type === "reload" && msg.path === active) {
         refreshActive();
+      } else if (msg.type === "history") {
+        if (!histCard.hidden && msg.path === active) fetchHistory();
       } else if (msg.type === "agent") {
         if (msg.event && msg.event.kind === "job_start") acShow();
         acEvent(msg.event || {});

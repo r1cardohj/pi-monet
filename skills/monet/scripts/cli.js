@@ -251,7 +251,43 @@ async function screenshot() {
 	else fail(result.stderr.trim() || "screenshot failed");
 }
 
-const commands = { start, stop, status, list, open, errors, feedback, screenshot };
+async function activeFile(state) {
+	const file = args._[1] ?? args.path;
+	if (file) return file;
+	const s = await api(state, "/api/state");
+	if (!s.active) fail("no active artifact; specify a file");
+	return s.active;
+}
+
+async function history() {
+	const state = await requireRunning();
+	const file = await activeFile(state);
+	out(await api(state, `/api/history?path=${encodeURIComponent(file)}`));
+}
+
+async function undo() {
+	const state = await requireRunning();
+	const file = await activeFile(state);
+	out(await api(state, "/api/undo", { method: "POST", body: { path: file } }));
+}
+
+async function restore() {
+	const state = await requireRunning();
+	const file = args._[1];
+	const id = Number(args._[2]);
+	if (!file || !Number.isInteger(id)) fail("usage: cli.js restore <file> <id>");
+	out(await api(state, "/api/restore", { method: "POST", body: { path: file, id } }));
+}
+
+async function note() {
+	const state = await requireRunning();
+	const file = args._[1];
+	const text = args._.slice(2).join(" ");
+	if (!file || !text) fail("usage: cli.js note <file> <text>");
+	out(await api(state, "/api/note", { method: "POST", body: { path: file, note: text } }));
+}
+
+const commands = { start, stop, status, list, open, errors, feedback, screenshot, history, undo, restore, note };
 if (!cmd || !commands[cmd]) {
 	fail(`usage: cli.js <${Object.keys(commands).join("|")}> [--dir DIR] [--no-open] [--wait MS] [--path FILE]`);
 }

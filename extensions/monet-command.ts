@@ -36,9 +36,9 @@ function runCli(args: string[], cwd: string): Promise<{ data: any; raw: string }
 
 export default function (pi: ExtensionAPI) {
 	pi.registerCommand("monet", {
-		description: "Control the browser canvas: open (default) | stop | status | shot [file]",
+		description: "Control the browser canvas: open | stop | status | shot | undo | history | restore",
 		getArgumentCompletions: (prefix) => {
-			const items = ["open", "stop", "status", "shot"]
+			const items = ["open", "stop", "status", "shot", "undo", "history", "restore"]
 				.filter((s) => s.startsWith(prefix))
 				.map((s) => ({ value: s, label: s }));
 			return items.length ? items : null;
@@ -70,8 +70,20 @@ export default function (pi: ExtensionAPI) {
 				const r = await runCli(["screenshot", ...rest], cwd);
 				if (r.data?.path) ctx.ui.notify(`Screenshot saved: ${r.data.path}`, "info");
 				else ctx.ui.notify(r.data?.error || r.raw || "Screenshot failed", "error");
+			} else if (sub === "undo") {
+				const r = await runCli(["undo", ...rest], cwd);
+				if (r.data?.id) ctx.ui.notify(`Undone → version #${r.data.id}`, "info");
+				else ctx.ui.notify(r.data?.error || r.raw || "Nothing to undo", "warning");
+			} else if (sub === "history") {
+				const r = await runCli(["history", ...rest], cwd);
+				if (r.data?.versions) ctx.ui.notify(`${r.data.versions.length} versions · current #${r.data.current}`, "info");
+				else ctx.ui.notify(r.data?.error || r.raw || "No history", "warning");
+			} else if (sub === "restore") {
+				const r = await runCli(["restore", ...rest], cwd);
+				if (r.data?.id) ctx.ui.notify(`Restored version #${r.data.id}`, "info");
+				else ctx.ui.notify(r.data?.error || r.raw || "Restore failed", "error");
 			} else {
-				ctx.ui.notify("Usage: /monet [open|stop|status|shot] [file]", "warning");
+				ctx.ui.notify("Usage: /monet [open|stop|status|shot|undo|history|restore] [file] [id]", "warning");
 			}
 		},
 	});

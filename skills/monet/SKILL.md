@@ -35,6 +35,10 @@ All commands below are `node <skill-dir>/scripts/cli.js ...` (resolve `<skill-di
 | `errors [--wait MS] [--path FILE]` | Drain captured console errors / uncaught exceptions (in pi the bridge pushes them automatically); `--wait` blocks until new errors arrive or timeout |
 | `feedback [--wait MS]` | Drain user element annotations (in pi the bridge delivers them automatically) |
 | `screenshot [--path FILE] [--full] [--width N] [--height N]` | Render the artifact in headless Chrome and save a PNG; returns its path to `read` |
+| `history [file]` | List versions (id / time / size / note); defaults to the active artifact |
+| `undo [file]` | Roll back to the previous version |
+| `restore <file> <id>` | Jump to a specific version |
+| `note <file> <text>` | Label the latest version with a short note |
 
 ## User annotations (element picker)
 
@@ -56,6 +60,14 @@ The canvas doubles as an interactive design prototype: design the UI visually fi
 3. This is translation, not sync: reinterpret the design into the target stack rather than copying inline styles / vanilla JS verbatim. Production code goes in the user's repo; the canvas artifact stays session-private.
 
 `/design <request>` activates this skill for a design task. `/monet [open|stop|status|shot]` is a user shortcut for direct canvas control without an agent turn.
+
+## Version history & undo
+
+Every save snapshots a version (30 per file, disk-backed in `.history/`). Versions carry a short note: comment-driven changes auto-use the comment text; undo/restore versions are labeled accordingly.
+
+- Roll back with `cli.js undo [file]` (previous version) or `cli.js restore <file> <id>` (any version); `cli.js history [file]` lists them. The viewer also has undo + history buttons.
+- When the user asks to revert ("恢复上一版" / "undo that"), run `undo`.
+- After a manual (non-comment) edit, optionally label it: `cli.js note <file> "<short reason>"`.
 
 ## Rules
 
