@@ -7,7 +7,7 @@ const CLI = path.join(
 	path.dirname(fileURLToPath(import.meta.url)),
 	"..",
 	"skills",
-	"pi-monet",
+	"monet",
 	"scripts",
 	"cli.js",
 );
