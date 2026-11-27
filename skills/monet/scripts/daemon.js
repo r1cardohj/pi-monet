@@ -18,20 +18,23 @@ const MAX_FEEDBACK = 100;
 const HISTORY_DIR = path.join(dir, ".history");
 const MAX_VERSIONS = 30;
 const pendingNote = new Map();
+const restoring = new Set();
 
 function histPath(file) {
 	return path.join(HISTORY_DIR, file.replace(/[^\w.-]/g, "_") + ".json");
 }
 function readHist(file) {
 	try {
-		return JSON.parse(fs.readFileSync(histPath(file), "utf8"));
+		const raw = JSON.parse(fs.readFileSync(histPath(file), "utf8"));
+		if (Array.isArray(raw)) return { current: raw.length, versions: raw };
+		return raw;
 	} catch {
-		return [];
+		return { current: 0, versions: [] };
 	}
 }
-function writeHist(file, arr) {
+function writeHist(file, hist) {
 	fs.mkdirSync(HISTORY_DIR, { recursive: true });
-	fs.writeFileSync(histPath(file), JSON.stringify(arr));
+	fs.writeFileSync(histPath(file), JSON.stringify(hist));
 }
 function hashOf(content) {
 	return createHash("sha1").update(content).digest("hex").slice(0, 12);
@@ -39,7 +42,8 @@ function hashOf(content) {
 function snapshot(file, content, note) {
 	const hist = readHist(file);
 	const hash = hashOf(content);
-	const last = hist[hist.length - 1];
+	hist.versions = hist.versions.slice(0, hist.current);
+	const last = hist.versions[hist.versions.length - 1];
 	if (last && last.hash === hash) {
 		if (note && !last.note) {
 			last.note = note;
@@ -47,18 +51,21 @@ function snapshot(file, content, note) {
 		}
 		return;
 	}
-	hist.push({ ts: Date.now(), hash, size: Buffer.byteLength(content), note: note || "", content });
-	while (hist.length > MAX_VERSIONS) hist.shift();
+	hist.versions.push({ ts: Date.now(), hash, size: Buffer.byteLength(content), note: note || "", content });
+	while (hist.versions.length > MAX_VERSIONS) hist.versions.shift();
+	hist.current = hist.versions.length;
 	writeHist(file, hist);
 	broadcast({ type: "history", path: file });
 }
-function restoreVersion(file, id, note) {
+function restoreVersion(file, id) {
 	const hist = readHist(file);
-	const idx = id - 1;
-	if (idx < 0 || idx >= hist.length) return null;
-	pendingNote.set(file, note);
-	fs.writeFileSync(path.join(dir, file), hist[idx].content);
-	return { id, note };
+	if (id < 1 || id > hist.versions.length) return null;
+	hist.current = id;
+	writeHist(file, hist);
+	restoring.add(file);
+	fs.writeFileSync(path.join(dir, file), hist.versions[id - 1].content);
+	broadcast({ type: "history", path: file });
+	return { id };
 }
 const token = randomBytes(16).toString("hex");
 
@@ -543,8 +550,8 @@ const server = createServer(async (req, res) => {
 			const hist = readHist(file);
 			return json(200, {
 				path: file,
-				current: hist.length,
-				versions: hist.map((v, i) => ({ id: i + 1, ts: v.ts, hash: v.hash, size: v.size, note: v.note })),
+				current: hist.current,
+				versions: hist.versions.map((v, i) => ({ id: i + 1, ts: v.ts, hash: v.hash, size: v.size, note: v.note })),
 			});
 		}
 
@@ -553,8 +560,8 @@ const server = createServer(async (req, res) => {
 			const file = body.path;
 			if (!file || !safePath(file)) return json(400, { error: "path required" });
 			const hist = readHist(file);
-			if (hist.length < 2) return json(400, { error: "nothing to undo" });
-			return json(200, restoreVersion(file, hist.length - 1, "undo"));
+			if (hist.current < 2) return json(400, { error: "nothing to undo" });
+			return json(200, restoreVersion(file, hist.current - 1));
 		}
 
 		if (url.pathname === "/api/restore" && req.method === "POST") {
@@ -562,7 +569,7 @@ const server = createServer(async (req, res) => {
 			const file = body.path;
 			const id = Number(body.id);
 			if (!file || !safePath(file) || !Number.isInteger(id)) return json(400, { error: "path and id required" });
-			const r = restoreVersion(file, id, `restore #${id}`);
+			const r = restoreVersion(file, id);
 			if (!r) return json(404, { error: "no such version" });
 			return json(200, r);
 		}
@@ -572,8 +579,8 @@ const server = createServer(async (req, res) => {
 			const file = body.path;
 			if (!file || !safePath(file)) return json(400, { error: "path required" });
 			const hist = readHist(file);
-			if (!hist.length) return json(404, { error: "no history" });
-			hist[hist.length - 1].note = String(body.note ?? "").slice(0, 60);
+			if (!hist.versions.length) return json(404, { error: "no history" });
+			hist.versions[hist.current - 1].note = String(body.note ?? "").slice(0, 60);
 			writeHist(file, hist);
 			broadcast({ type: "history", path: file });
 			return json(200, { ok: true });
@@ -620,9 +627,13 @@ const watcher = fs.watch(dir, (_event, filename) => {
 			const isNew = !knownFiles.has(filename);
 			const abs = path.join(dir, filename);
 			if (fs.existsSync(abs)) {
-				const note = pendingNote.get(filename) || "";
-				pendingNote.delete(filename);
-				snapshot(filename, fs.readFileSync(abs, "utf8"), note);
+				if (restoring.has(filename)) {
+					restoring.delete(filename);
+				} else {
+					const note = pendingNote.get(filename) || "";
+					pendingNote.delete(filename);
+					snapshot(filename, fs.readFileSync(abs, "utf8"), note);
+				}
 				broadcast({ type: "reload", path: filename });
 				if (isNew) active = filename;
 			}
@@ -664,6 +675,6 @@ server.listen(0, "127.0.0.1", async () => {
 	await syncState();
 	for (const f of await listFiles()) {
 		const content = fs.readFileSync(path.join(dir, f.path), "utf8");
-		snapshot(f.path, content, readHist(f.path).length ? "" : "baseline");
+		snapshot(f.path, content, readHist(f.path).versions.length ? "" : "baseline");
 	}
 });
