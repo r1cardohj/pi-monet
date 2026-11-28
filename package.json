@@ -1,6 +1,6 @@
 {
   "name": "pi-monet",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Monet: a live browser canvas for pi — file-driven HTML artifacts, element annotations, runtime + visual feedback, and a design-to-implement workflow",
   "type": "module",
   "license": "MIT",
