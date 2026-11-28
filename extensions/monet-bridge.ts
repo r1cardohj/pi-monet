@@ -69,7 +69,7 @@ export default function (pi: ExtensionAPI) {
 	let pendingErrors: CanvasError[] = [];
 	let errorPushTimer: ReturnType<typeof setTimeout> | null = null;
 	let lastJobFile = "";
-	let monetCwd = "";
+	let monetDir = "";
 
 	const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -99,7 +99,7 @@ export default function (pi: ExtensionAPI) {
 				customType: "monet-errors",
 				content:
 					formatErrors(items) +
-					"\n\nFix the artifact(s) under .pi/monet/ and save; the page hot-reloads automatically.",
+					`\n\nFix the artifact(s) under ${monetDir}/ and save; the page hot-reloads automatically.`,
 				display: true,
 			},
 			{ triggerTurn: true, deliverAs: "followUp" },
@@ -119,7 +119,7 @@ export default function (pi: ExtensionAPI) {
 			const out = await new Promise<string>((resolve, reject) => {
 				const child = spawn(
 					process.execPath,
-					[CLI, "screenshot", "--dir", path.join(monetCwd, ".pi", "monet"), "--path", file],
+					[CLI, "screenshot", "--dir", monetDir, "--path", file],
 					{ stdio: ["ignore", "pipe", "pipe"] },
 				);
 				let o = "";
@@ -202,14 +202,16 @@ export default function (pi: ExtensionAPI) {
 		controller = new AbortController();
 		const signal = controller.signal;
 		const cwd = ctx.cwd;
-		monetCwd = cwd;
+		// Custom session ids (--session-id / SDK) may contain path separators.
+		const sessionId = ctx.sessionManager.getSessionId().replace(/[^a-zA-Z0-9_-]/g, "-");
+		monetDir = path.join(cwd, ".pi", "monet", sessionId);
 
 		(async () => {
 			while (!signal.aborted) {
 				let state: { port: number; token: string } | null = null;
 				try {
 					state = JSON.parse(
-						fs.readFileSync(path.join(cwd, ".pi", "monet", ".monet.json"), "utf8"),
+						fs.readFileSync(path.join(monetDir, ".monet.json"), "utf8"),
 					);
 				} catch {}
 				if (!state) {
@@ -236,7 +238,7 @@ export default function (pi: ExtensionAPI) {
 								customType: "monet-feedback",
 								content:
 									formatFeedback(data.feedback) +
-									"\n\nApply the comments above to the matching files under .pi/monet/ (locate elements by selector / code snippet).",
+									`\n\nApply the comments above to the matching files under ${monetDir}/ (locate elements by selector / code snippet).`,
 								display: true,
 							},
 							{ triggerTurn: true, deliverAs: "followUp" },

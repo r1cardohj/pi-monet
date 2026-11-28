@@ -15,7 +15,9 @@ const arg = (name, def) => {
 	const i = argv.indexOf(name);
 	return i >= 0 ? argv[i + 1] : def;
 };
-const dir = path.resolve(arg("--dir", path.join(process.cwd(), ".pi", "monet")));
+// Custom session ids (--session-id / SDK) may contain path separators.
+const sessionId = (process.env.PI_SESSION_ID ?? "").replace(/[^a-zA-Z0-9_-]/g, "-");
+const dir = path.resolve(arg("--dir", path.join(process.cwd(), ".pi", "monet", sessionId)));
 const full = argv.includes("--full");
 const width = Number(arg("--width", "1280"));
 const height = Number(arg("--height", "900"));

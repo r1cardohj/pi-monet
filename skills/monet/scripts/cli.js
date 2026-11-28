@@ -36,7 +36,9 @@ function out(obj) {
 
 const args = parseArgs(process.argv.slice(2));
 const cmd = args._[0];
-const dir = path.resolve(args.dir ?? path.join(process.cwd(), ".pi", "monet"));
+// Custom session ids (--session-id / SDK) may contain path separators.
+const sessionId = (process.env.PI_SESSION_ID ?? "").replace(/[^a-zA-Z0-9_-]/g, "-");
+const dir = path.resolve(args.dir ?? path.join(process.cwd(), ".pi", "monet", sessionId));
 const statePath = path.join(dir, ".monet.json");
 
 function readState() {

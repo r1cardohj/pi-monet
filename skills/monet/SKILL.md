@@ -15,8 +15,8 @@ All commands below are `node <skill-dir>/scripts/cli.js ...` (resolve `<skill-di
    ```bash
    node <skill-dir>/scripts/cli.js start
    ```
-   Artifacts live in `<cwd>/.pi/monet/` — session-private, never commit them. Override with `--dir DIR` only if the user asks.
-2. Create or update artifacts with the normal `write`/`edit` tools: `<cwd>/.pi/monet/<name>.html`.
+   The output's `dir` field is your canvas directory — session-scoped (`<cwd>/.pi/monet/<session-id>/`), never commit it. Use that exact `dir` for all artifact paths below. Override with `--dir DIR` only if the user asks.
+2. Create or update artifacts with the normal `write`/`edit` tools: `<dir>/<name>.html`.
    - One self-contained file per artifact: inline CSS and JS. CDN libraries (unpkg, esm.sh, jsdelivr) are allowed.
    - The page reloads automatically on save; do not ask the user to refresh.
 3. Runtime errors arrive automatically as `monet-errors` messages (pi bridge) once the page throws after a change and you go idle. Fix the file and save; no manual check needed. Without the bridge, drain them with `cli.js errors --wait 3000` and repeat until `[]`.
@@ -72,6 +72,6 @@ Every save snapshots a version (30 per file, disk-backed in `.history/`). Versio
 ## Rules
 
 - Never start your own HTTP server or open the browser yourself; the daemon does both.
-- Never write outside the canvas directory for artifacts, and never read `.monet.json` / `.monet.log` (daemon internals).
+- Never write outside the canvas directory for artifacts (the `dir` returned by `start`; other sessions' subdirectories are off-limits too), and never read `.monet.json` / `.monet.log` (daemon internals).
 - Keep artifacts self-contained; no build step, no local imports between artifact files.
 - If `start` fails, read the `error` field and report it; do not retry in a loop.

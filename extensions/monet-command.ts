@@ -12,9 +12,9 @@ const CLI = path.join(
 	"cli.js",
 );
 
-function runCli(args: string[], cwd: string): Promise<{ data: any; raw: string }> {
+function runCli(args: string[], cwd: string, dir: string): Promise<{ data: any; raw: string }> {
 	return new Promise((resolve) => {
-		const child = spawn(process.execPath, [CLI, ...args], {
+		const child = spawn(process.execPath, [CLI, ...args, "--dir", dir], {
 			cwd,
 			stdio: ["ignore", "pipe", "pipe"],
 		});
@@ -48,16 +48,19 @@ export default function (pi: ExtensionAPI) {
 			const sub = parts[0] || "open";
 			const rest = parts.slice(1);
 			const cwd = ctx.cwd;
+			// Custom session ids (--session-id / SDK) may contain path separators.
+			const sessionId = ctx.sessionManager.getSessionId().replace(/[^a-zA-Z0-9_-]/g, "-");
+			const dir = path.join(cwd, ".pi", "monet", sessionId);
 
 			if (sub === "open") {
-				const r = await runCli(["start"], cwd);
+				const r = await runCli(["start"], cwd, dir);
 				if (r.data?.running) ctx.ui.notify(`Canvas open: ${r.data.url}`, "info");
 				else ctx.ui.notify(r.data?.error || r.raw || "Failed to open canvas", "error");
 			} else if (sub === "stop") {
-				const r = await runCli(["stop"], cwd);
+				const r = await runCli(["stop"], cwd, dir);
 				ctx.ui.notify(r.data?.stopped ? "Canvas stopped" : "Canvas was not running", "info");
 			} else if (sub === "status") {
-				const r = await runCli(["status"], cwd);
+				const r = await runCli(["status"], cwd, dir);
 				if (r.data?.running) {
 					ctx.ui.notify(
 						`Running · ${r.data.files?.length ?? 0} artifacts · active: ${r.data.active ?? "none"}`,
@@ -67,19 +70,19 @@ export default function (pi: ExtensionAPI) {
 					ctx.ui.notify("Canvas not running", "info");
 				}
 			} else if (sub === "shot" || sub === "screenshot") {
-				const r = await runCli(["screenshot", ...rest], cwd);
+				const r = await runCli(["screenshot", ...rest], cwd, dir);
 				if (r.data?.path) ctx.ui.notify(`Screenshot saved: ${r.data.path}`, "info");
 				else ctx.ui.notify(r.data?.error || r.raw || "Screenshot failed", "error");
 			} else if (sub === "undo") {
-				const r = await runCli(["undo", ...rest], cwd);
+				const r = await runCli(["undo", ...rest], cwd, dir);
 				if (r.data?.id) ctx.ui.notify(`Undone → version #${r.data.id}`, "info");
 				else ctx.ui.notify(r.data?.error || r.raw || "Nothing to undo", "warning");
 			} else if (sub === "history") {
-				const r = await runCli(["history", ...rest], cwd);
+				const r = await runCli(["history", ...rest], cwd, dir);
 				if (r.data?.versions) ctx.ui.notify(`${r.data.versions.length} versions · current #${r.data.current}`, "info");
 				else ctx.ui.notify(r.data?.error || r.raw || "No history", "warning");
 			} else if (sub === "restore") {
-				const r = await runCli(["restore", ...rest], cwd);
+				const r = await runCli(["restore", ...rest], cwd, dir);
 				if (r.data?.id) ctx.ui.notify(`Restored version #${r.data.id}`, "info");
 				else ctx.ui.notify(r.data?.error || r.raw || "Restore failed", "error");
 			} else {
