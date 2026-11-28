@@ -29,7 +29,9 @@ try {
 	fail("canvas is not running; run: cli.js start");
 }
 const file = arg("--path", null);
-if (!file) fail("usage: screenshot.js --dir DIR --path FILE [--full] [--width N] [--height N]");
+if (!file) fail("usage: screenshot.js --dir DIR --path FILE [--full] [--selector CSS] [--pad N] [--width N] [--height N]");
+const selector = arg("--selector", null);
+const pad = Math.min(200, Math.max(0, Number(arg("--pad", "8"))));
 const artifactUrl = `http://127.0.0.1:${state.port}/file?path=${encodeURIComponent(file)}&token=${state.token}`;
 
 function isWsl() {
@@ -165,6 +167,21 @@ try {
 	await sleep(900);
 
 	let params = { format: "png" };
+	let element = null;
+	if (selector) {
+		const expr = `(() => {
+			const el = document.querySelector(${JSON.stringify(selector)});
+			if (!el) return null;
+			const r = el.getBoundingClientRect();
+			return { x: r.x + window.scrollX, y: r.y + window.scrollY, width: r.width, height: r.height };
+		})()`;
+		const r = await cdp.send("Runtime.evaluate", { expression: expr, returnByValue: true }, sessionId);
+		if (r.exceptionDetails) fail(`selector evaluation failed: ${r.exceptionDetails.text}`);
+		if (!r.result?.value) fail(`no element matches selector: ${selector}`);
+		const rect = r.result.value;
+		if (!rect.width || !rect.height) fail(`element has zero size: ${selector}`);
+		element = rect;
+	}
 	if (full) {
 		const metrics = await cdp.send("Page.getLayoutMetrics", {}, sessionId);
 		const size = metrics.cssContentSize || metrics.contentSize;
@@ -172,6 +189,22 @@ try {
 			...params,
 			captureBeyondViewport: true,
 			clip: { x: 0, y: 0, width: Math.ceil(size.width), height: Math.ceil(size.height), scale: 1 },
+		};
+	} else if (element) {
+		const metrics = await cdp.send("Page.getLayoutMetrics", {}, sessionId);
+		const size = metrics.cssContentSize || metrics.contentSize;
+		const x = Math.max(0, element.x - pad);
+		const y = Math.max(0, element.y - pad);
+		params = {
+			...params,
+			captureBeyondViewport: true,
+			clip: {
+				x,
+				y,
+				width: Math.min(element.width + pad * 2, size.width - x),
+				height: Math.min(element.height + pad * 2, size.height - y),
+				scale: 1,
+			},
 		};
 	}
 	const { data } = await cdp.send("Page.captureScreenshot", params, sessionId);
@@ -183,7 +216,7 @@ try {
 	fs.writeFileSync(outPath, Buffer.from(data, "base64"));
 
 	await cdp.send("Browser.close");
-	process.stdout.write(JSON.stringify({ path: outPath, artifact: file, width, height, full }) + "\n");
+	process.stdout.write(JSON.stringify({ path: outPath, artifact: file, width, height, full, ...(element ? { selector } : {}) }) + "\n");
 } catch (e) {
 	fail(String(e && e.message ? e.message : e));
 } finally {

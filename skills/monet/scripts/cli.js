@@ -18,6 +18,8 @@ function parseArgs(argv) {
 		else if (a === "--width") args.width = Number(argv[++i]);
 		else if (a === "--height") args.height = Number(argv[++i]);
 		else if (a === "--full") args.full = true;
+		else if (a === "--selector") args.selector = argv[++i];
+		else if (a === "--pad") args.pad = Number(argv[++i]);
 		else if (a === "--no-open") args.noOpen = true;
 		else if (a.startsWith("--")) fail(`unknown flag: ${a}`);
 		else args._.push(a);
@@ -239,6 +241,8 @@ async function screenshot() {
 	if (!file) fail("no active artifact; specify a file");
 	const childArgs = [path.join(SCRIPTS_DIR, "screenshot.js"), "--dir", dir, "--path", file];
 	if (args.full) childArgs.push("--full");
+	if (args.selector) childArgs.push("--selector", args.selector);
+	if (args.pad) childArgs.push("--pad", String(args.pad));
 	if (args.width) childArgs.push("--width", String(args.width));
 	if (args.height) childArgs.push("--height", String(args.height));
 	const result = await new Promise((resolve) => {

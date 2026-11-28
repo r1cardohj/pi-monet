@@ -34,7 +34,7 @@ All commands below are `node <skill-dir>/scripts/cli.js ...` (resolve `<skill-di
 | `open <file>` | Show a specific artifact |
 | `errors [--wait MS] [--path FILE]` | Drain captured console errors / uncaught exceptions (in pi the bridge pushes them automatically); `--wait` blocks until new errors arrive or timeout |
 | `feedback [--wait MS]` | Drain user element annotations (in pi the bridge delivers them automatically) |
-| `screenshot [--path FILE] [--full] [--width N] [--height N]` | Render the artifact in headless Chrome and save a PNG; returns its path to `read` |
+| `screenshot [--path FILE] [--full] [--selector CSS] [--pad N] [--width N] [--height N]` | Render the artifact in headless Chrome and save a PNG; returns its path to `read`. `--selector` clips to the element's bounding box (default padding 8px, tune with `--pad`); `--full` ignores `--selector` |
 | `history [file]` | List versions (id / time / size / note); defaults to the active artifact |
 | `undo [file]` | Roll back to the previous version |
 | `restore <file> <id>` | Jump to a specific version |
